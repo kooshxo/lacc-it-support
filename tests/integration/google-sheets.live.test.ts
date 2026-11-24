@@ -1,18 +1,30 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { JWT } from "google-auth-library";
 vi.mock("server-only", () => ({}));
 import { GoogleSheetTicketRepository } from "@/lib/google-sheets/repository";
 
 const enabled = process.env.RUN_GOOGLE_SHEETS_INTEGRATION === "true";
 const id = process.env.GOOGLE_SHEETS_TEST_SPREADSHEET_ID;
-const missing = !id || !process.env.GOOGLE_SHEETS_CLIENT_ID || !process.env.GOOGLE_SHEETS_CLIENT_SECRET || !process.env.GOOGLE_SHEETS_REFRESH_TOKEN;
+const serviceAccountJson = process.env.GOOGLE_SHEETS_TEST_SERVICE_ACCOUNT_JSON;
+const hasOAuth = Boolean(process.env.GOOGLE_SHEETS_CLIENT_ID && process.env.GOOGLE_SHEETS_CLIENT_SECRET && process.env.GOOGLE_SHEETS_REFRESH_TOKEN);
+const missing = !id || (!serviceAccountJson && !hasOAuth);
+let integrationToken: string | undefined;
 
 const headers = ["Timestamp", "LACC work email / Correo electrónico del LACC", "Department / Departamento", "Phone", "Extension", "What do you need? / ¿Qué necesita?", "Badge", "Badge name", "Describe your problem / Describa su problema", "Describe the badge or access you need", "Existing badge", "Site / building where help is needed", "Full name", "Site / building", "Requester Full Name / Nombre completo del solicitante", "Resolved ?", "Staff Resolved", "Ticket ID", "Status", "Resolved At", "Resolution Details", "Last Updated At"];
 const row = (timestamp: string, email: string, ticketId = "") => [timestamp, email, "Test", "555-0100", "100", "Other / Otro", "", "", "Synthetic test request", "", "", "Test Building", "Access person", "Test Building", "Fictional Requester", "FALSE", "", ticketId, "", "", "", ""];
 
 async function googleRequest(path: string, init: RequestInit = {}) {
-  const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: process.env.GOOGLE_SHEETS_CLIENT_ID!, client_secret: process.env.GOOGLE_SHEETS_CLIENT_SECRET!, refresh_token: process.env.GOOGLE_SHEETS_REFRESH_TOKEN!, grant_type: "refresh_token" }) });
-  const token = (await tokenResponse.json() as { access_token?: string }).access_token;
+  let token = integrationToken;
+  if (!token && serviceAccountJson) {
+    const parsed = JSON.parse(serviceAccountJson) as { client_email: string; private_key: string };
+    const client = new JWT({ email: parsed.client_email, key: parsed.private_key, scopes: ["https://www.googleapis.com/auth/spreadsheets"] });
+    token = (await client.getAccessToken()).token ?? undefined;
+  } else if (!token) {
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: process.env.GOOGLE_SHEETS_CLIENT_ID!, client_secret: process.env.GOOGLE_SHEETS_CLIENT_SECRET!, refresh_token: process.env.GOOGLE_SHEETS_REFRESH_TOKEN!, grant_type: "refresh_token" }) });
+    token = (await tokenResponse.json() as { access_token?: string }).access_token;
+  }
   if (!token) throw new Error("Google test credentials did not return an access token.");
+  integrationToken = token;
   const requestPath = path.startsWith("/values/") ? path : `/values/${encodeURIComponent(path)}`;
   const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id!)}${requestPath}`, { ...init, headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json", ...(init.headers ?? {}) } });
   if (!response.ok) throw new Error(`Google Sheets integration request failed (${response.status}).`);
@@ -25,8 +37,8 @@ describe("real Google Sheets adapter integration", () => {
     return;
   }
   if (missing) {
-    it("requires a synthetic spreadsheet ID and local OAuth configuration", () => {
-      throw new Error("Real Google Sheets integration was requested, but GOOGLE_SHEETS_TEST_SPREADSHEET_ID or OAuth variables are missing.");
+    it("requires a synthetic spreadsheet ID and local Google credentials", () => {
+      throw new Error("Real Google Sheets integration was requested, but GOOGLE_SHEETS_TEST_SPREADSHEET_ID or Google credentials are missing.");
     });
     return;
   }

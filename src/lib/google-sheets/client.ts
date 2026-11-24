@@ -4,30 +4,13 @@ import { WorkbookUnavailableError } from "@/lib/excel/repository";
 import { assertSafeSpreadsheetConfiguration } from "@/lib/config/runtime-safety";
 import { parseGoogleFormsTimestamp } from "./time";
 import { ticketMetadataVersion } from "./version";
+import { googleSheetsAccessToken } from "./authentication";
 
 const required = (name: string) => {
   const value = process.env[name];
   if (!value) throw new WorkbookUnavailableError(`Google Sheets setting ${name} is not configured.`);
   return value;
 };
-
-async function accessToken() {
-  const response = await fetch("https://oauth2.googleapis.com/token", {
-    method: "POST",
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      client_id: required("GOOGLE_SHEETS_CLIENT_ID"),
-      client_secret: required("GOOGLE_SHEETS_CLIENT_SECRET"),
-      refresh_token: required("GOOGLE_SHEETS_REFRESH_TOKEN"),
-      grant_type: "refresh_token",
-    }),
-    cache: "no-store",
-  });
-  if (!response.ok) throw new WorkbookUnavailableError("Google OAuth could not provide a Sheets access token.");
-  const payload = await response.json() as { access_token?: string };
-  if (!payload.access_token) throw new WorkbookUnavailableError("Google OAuth returned no Sheets access token.");
-  return payload.access_token;
-}
 
 const sheetName = () => process.env.GOOGLE_SHEETS_TAB_NAME ?? "your-sheet-tab";
 const spreadsheetId = () => required("GOOGLE_SHEETS_SPREADSHEET_ID");
@@ -52,19 +35,31 @@ async function withRowLock<T>(key: string, operation: () => Promise<T>): Promise
 async function request(path: string, init: RequestInit = {}) {
   try { assertSafeSpreadsheetConfiguration(); }
   catch (error) { throw new WorkbookUnavailableError(error instanceof Error ? error.message : "Unsafe Google Sheets configuration."); }
-  const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId())}${path}`, {
-    ...init,
-    headers: { Authorization: `Bearer ${await accessToken()}`, ...(init.headers ?? {}) },
-    cache: "no-store",
-  });
-  if (!response.ok) throw new WorkbookUnavailableError(`Google Sheets request failed (${response.status}).`);
+  const token = await googleSheetsAccessToken();
+  let response: Response;
+  try {
+    response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId())}${path}`, {
+      ...init,
+      headers: { Authorization: `Bearer ${token}`, ...(init.headers ?? {}) },
+      cache: "no-store",
+    });
+  } catch {
+    const operation = init.method === "POST" ? "write" : "read";
+    console.error("google_sheets_api_request_failed", { operation, failure: "network_error" });
+    throw new WorkbookUnavailableError("Google Sheets could not complete the ticket request. Contact IT support.");
+  }
+  if (!response.ok) {
+    const operation = init.method === "POST" ? "write" : "read";
+    console.error("google_sheets_api_request_failed", { operation, httpStatus: response.status });
+    throw new WorkbookUnavailableError("Google Sheets could not complete the ticket request. Contact IT support.");
+  }
   return response;
 }
 
 /** Read-only access to the historical requester source. Passwords and writes are never exposed. */
 export async function readHistoricalRequesterRows() {
   const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${historicalSpreadsheetId}/values/${encodeURIComponent("IT support request!A1:E")}`, {
-    headers: { Authorization: `Bearer ${await accessToken()}` },
+    headers: { Authorization: `Bearer ${await googleSheetsAccessToken()}` },
     cache: "no-store",
   });
   if (!response.ok) throw new WorkbookUnavailableError(`Historical requester lookup failed (${response.status}).`);
@@ -75,7 +70,7 @@ export async function readHistoricalRequesterRows() {
 /** Read native data-validation choices from a bounded spreadsheet column. Read-only. */
 export async function readGoogleSheetValidationOptions(id: string, range: string): Promise<string[]> {
   const response = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(id)}?includeGridData=true&ranges=${encodeURIComponent(range)}&fields=sheets(data(rowData(values(dataValidation(condition(values(userEnteredValue)))))))`, {
-    headers: { Authorization: `Bearer ${await accessToken()}` },
+    headers: { Authorization: `Bearer ${await googleSheetsAccessToken()}` },
     cache: "no-store",
   });
   if (!response.ok) throw new WorkbookUnavailableError(`Google Sheets staff validation lookup failed (${response.status}).`);
