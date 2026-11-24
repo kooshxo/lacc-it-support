@@ -1,12 +1,15 @@
 import "server-only";
 
 import { getVercelOidcToken } from "@vercel/oidc";
-import { ExternalAccountClient } from "google-auth-library";
+import { IdentityPoolClient } from "google-auth-library";
 import { WorkbookUnavailableError } from "@/lib/excel/repository";
 import { refreshGoogleSheetsAccessToken, type GoogleSheetsOAuthConfig } from "./oauth";
 
 const SPREADSHEET_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 const SERVICE_ACCOUNT_PROJECT = "lacc-it-support-sheets";
+const SERVICE_ACCOUNT_PROJECT_NUMBER = "1035281132771";
+const WORKLOAD_IDENTITY_POOL = "lacc-vercel-production";
+const WORKLOAD_IDENTITY_PROVIDER = "vercel-production";
 
 type WorkloadIdentityConfig = {
   projectId: string;
@@ -16,7 +19,10 @@ type WorkloadIdentityConfig = {
   serviceAccountEmail: string;
 };
 
-type AuthClient = { getAccessToken(): Promise<{ token?: string | null }> };
+type AuthClient = {
+  getAccessToken(): Promise<{ token?: string | null }>;
+  credentials?: { expiry_date?: number | null };
+};
 type Token = { value: string; expiresAt: number };
 
 export type GoogleSheetsAuthDependencies = {
@@ -36,27 +42,40 @@ function workloadIdentityConfig(env: Record<string, string | undefined>): Worklo
   };
   if (
     config.projectId !== SERVICE_ACCOUNT_PROJECT ||
-    !/^\d+$/.test(config.projectNumber) ||
-    !/^[a-z][a-z0-9-]{2,31}$/.test(config.poolId) ||
-    !/^[a-z][a-z0-9-]{2,31}$/.test(config.providerId) ||
-    !config.serviceAccountEmail.endsWith(`@${SERVICE_ACCOUNT_PROJECT}.iam.gserviceaccount.com`)
+    config.projectNumber !== SERVICE_ACCOUNT_PROJECT_NUMBER ||
+    config.poolId !== WORKLOAD_IDENTITY_POOL ||
+    config.providerId !== WORKLOAD_IDENTITY_PROVIDER ||
+    config.serviceAccountEmail !== `lacc-sheets-runtime@${SERVICE_ACCOUNT_PROJECT}.iam.gserviceaccount.com`
   ) throw new Error("invalid");
   return config;
 }
 
-function createFederatedGoogleClient(config: WorkloadIdentityConfig, scopes: string[]): AuthClient {
-  const audience = `//iam.googleapis.com/projects/${config.projectNumber}/locations/global/workloadIdentityPools/${config.poolId}/providers/${config.providerId}`;
-  const client = ExternalAccountClient.fromJSON({
+/**
+ * The external-account configuration is assembled exclusively from fixed,
+ * allowlisted Google endpoints and the Vercel OIDC supplier. Constructing the
+ * concrete client avoids google-auth-library's fromJSON warning for untrusted
+ * downloaded credential files.
+ */
+export function createFederatedGoogleClient(config: WorkloadIdentityConfig, scopes: string[]): AuthClient {
+  const validatedConfig = workloadIdentityConfig({
+    GCP_PROJECT_ID: config.projectId,
+    GCP_PROJECT_NUMBER: config.projectNumber,
+    GCP_WORKLOAD_IDENTITY_POOL_ID: config.poolId,
+    GCP_WORKLOAD_IDENTITY_POOL_PROVIDER_ID: config.providerId,
+    GCP_SERVICE_ACCOUNT_EMAIL: config.serviceAccountEmail,
+  });
+  if (scopes.length !== 1 || scopes[0] !== SPREADSHEET_SCOPE) throw new Error("invalid_scope");
+
+  const audience = `//iam.googleapis.com/projects/${validatedConfig.projectNumber}/locations/global/workloadIdentityPools/${validatedConfig.poolId}/providers/${validatedConfig.providerId}`;
+  return new IdentityPoolClient({
     type: "external_account",
     audience,
     subject_token_type: "urn:ietf:params:oauth:token-type:jwt",
     token_url: "https://sts.googleapis.com/v1/token",
-    service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${config.serviceAccountEmail}:generateAccessToken`,
+    service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${validatedConfig.serviceAccountEmail}:generateAccessToken`,
     subject_token_supplier: { getSubjectToken: () => getVercelOidcToken() },
     scopes,
   });
-  if (!client) throw new Error("client_unavailable");
-  return client;
 }
 
 export function createGoogleSheetsTokenProvider(dependencies: GoogleSheetsAuthDependencies = {}): () => Promise<string> {
@@ -76,7 +95,10 @@ export function createGoogleSheetsTokenProvider(dependencies: GoogleSheetsAuthDe
       throw new WorkbookUnavailableError("Ticket spreadsheet authentication is not configured. Contact IT support.");
     }
     if (configured === "service_account_wif") return "service_account_wif";
-    if (configured === "oauth" || (!configured && env.VERCEL_ENV !== "production")) return "oauth";
+    // Legacy OAuth is an explicit non-production compatibility path only. It
+    // is never inferred from missing configuration and is never available in
+    // a Production deployment.
+    if (configured === "oauth" && (env.VERCEL_ENV === "preview" || env.NODE_ENV === "development")) return "oauth";
     logger("google_sheets_auth_configuration_error", { code: "auth_mode_invalid" });
     throw new WorkbookUnavailableError("Ticket spreadsheet authentication is not configured. Contact IT support.");
   };
@@ -88,7 +110,15 @@ export function createGoogleSheetsTokenProvider(dependencies: GoogleSheetsAuthDe
         client ??= createFederatedClient(config, [SPREADSHEET_SCOPE]);
         const response = await client.getAccessToken();
         if (!response.token) throw new Error("token_missing");
-        return { value: response.token, expiresAt: Date.now() + 50 * 60 * 1000 };
+        const now = Date.now();
+        const credentialExpiry = client.credentials?.expiry_date;
+        // Keep the wrapper cache inside the library's actual token expiry. The
+        // Google auth client refreshes the federated credential when the next
+        // getAccessToken() call observes its eager-refresh window.
+        const expiresAt = typeof credentialExpiry === "number" && Number.isFinite(credentialExpiry)
+          ? credentialExpiry - 60_000
+          : now + 50 * 60 * 1000;
+        return { value: response.token, expiresAt };
       } catch {
         logger("google_sheets_workload_identity_auth_failed", { code: "workload_identity_auth_failed" });
         throw new WorkbookUnavailableError("Ticket spreadsheet authentication is unavailable. Contact IT support.");
