@@ -1,31 +1,29 @@
-import type { Employee, MessageType, Priority, Ticket } from "./models";
+import { roles, type Employee, type MessageType, type Priority, type Ticket } from "./models";
 
 export function canReadTicket(actor: Employee, ticket: Ticket) {
-  return actor.role !== "EMPLOYEE" || ticket.requesterUid === actor.employeeUid;
+  return ticket.ticketUid.length > 0 && roles.includes(actor.role);
 }
 
 export function canManageTickets(actor: Employee) {
-  return actor.role === "IT_AGENT" || actor.role === "ADMIN";
+  return ["TECHNICIAN", "ADMIN", "SUPER_ADMIN"].includes(actor.role);
 }
 
 export function canAccessAdmin(actor: Employee) {
-  return actor.role === "ADMIN";
+  return actor.role === "ADMIN" || actor.role === "SUPER_ADMIN";
 }
 
 export function canCreateMessage(actor: Employee, ticket: Ticket, type: MessageType) {
-  if (!canReadTicket(actor, ticket)) return false;
-  if (actor.role === "EMPLOYEE") return type === "EMPLOYEE_REPLY";
-  return type === "PUBLIC_REPLY" || type === "INTERNAL_NOTE";
+  return canReadTicket(actor, ticket) && (type === "PUBLIC_REPLY" || type === "INTERNAL_NOTE");
 }
 
-export function suggestedPriority(input: { impact: "ONE" | "SEVERAL" | "MANY"; workBlocked: boolean; workaroundAvailable: boolean }): Priority {
+export function suggestedPriority(input: {
+  impact: "ONE" | "SEVERAL" | "MANY";
+  workBlocked: boolean;
+  workaroundAvailable: boolean;
+}): Priority {
   if (input.impact === "MANY" && input.workBlocked && !input.workaroundAvailable) return "P1";
   if (input.workBlocked && !input.workaroundAvailable) return "P2";
   if (input.impact !== "ONE" && !input.workaroundAvailable) return "P2";
   if (!input.workBlocked && input.workaroundAvailable) return "P4";
   return "P3";
-}
-
-export function employeeVisibleMessages<T extends { type: MessageType }>(messages: T[]) {
-  return messages.filter((message) => message.type !== "INTERNAL_NOTE");
 }

@@ -1,5 +1,19 @@
-export const roles = ["EMPLOYEE", "IT_AGENT", "ADMIN"] as const;
+export const roles = ["TECHNICIAN", "ADMIN", "SUPER_ADMIN"] as const;
 export type Role = (typeof roles)[number];
+
+export function roleFromLegacyAssignment(value: string): Role | null {
+  switch (value.trim().toUpperCase()) {
+    case "IT_AGENT":
+    case "TECHNICIAN":
+      return "TECHNICIAN";
+    case "ADMIN":
+      return "ADMIN";
+    case "SUPER_ADMIN":
+      return "SUPER_ADMIN";
+    default:
+      return null;
+  }
+}
 
 export const ticketStatuses = [
   "NEW",
@@ -19,6 +33,7 @@ export const messageTypes = ["EMPLOYEE_REPLY", "PUBLIC_REPLY", "INTERNAL_NOTE"] 
 export type MessageType = (typeof messageTypes)[number];
 
 export interface Employee {
+  applicationUserId?: string;
   employeeUid: string;
   email: string;
   displayName: string;
@@ -94,7 +109,12 @@ export interface AttachmentRecord {
   uploadedAt: string;
 }
 
-export interface TicketDetail { ticket: Ticket; messages: TicketMessage[]; events: TicketEvent[]; attachments: AttachmentRecord[] }
+export interface TicketDetail {
+  ticket: Ticket;
+  messages: TicketMessage[];
+  events: TicketEvent[];
+  attachments: AttachmentRecord[];
+}
 
 export interface HealthCheck {
   status: "healthy" | "degraded" | "unconfigured";

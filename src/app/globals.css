@@ -1,6 +1,5 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "shadcn/tailwind.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -130,4 +129,6 @@
   }
 }
 
-::selection { background: oklch(0.78 0.12 28 / .35); }
+::selection {
+  background: oklch(0.78 0.12 28 / 0.35);
+}

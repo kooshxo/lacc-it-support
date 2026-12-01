@@ -1,0 +1,47 @@
+name: Verify
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: lacc_test
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d lacc_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.19.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm verify
+      - name: Apply schema to the disposable CI database
+        env:
+          PGPASSWORD: postgres
+        run: psql -h localhost -U postgres -d lacc_test -v ON_ERROR_STOP=1 -f db/migrations/0001_automation.sql
+      - name: Verify identity and automation workflows against PostgreSQL
+        env:
+          DATABASE_URL: postgres://postgres:postgres@localhost:5432/lacc_test
+        run: pnpm test:integration
+      - run: pnpm audit --audit-level=low

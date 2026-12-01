@@ -7,3 +7,32 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
+
+## LACC automation project instructions
+
+Act as the implementation engineer for the authorized local work in this portal and its sibling `../LACC.Exchange.Automation` repository. Preserve useful existing behavior. Do not deploy, access secrets, apply hosted migrations, modify live authentication or permissions, or connect to Exchange, Active Directory, Entra, ID Flow, badge printers, or physical access systems.
+
+- Use the audited project skills in `.agents/skills/` throughout implementation. Their upstream revisions are pinned in `.agents/skills/UPSTREAM.md`. Apply `ponytail-kiss` and `karpathy-guidelines` to keep changes small; use `superpowers-tdd`, `superpowers-debugging`, `superpowers-code-review`, and `superpowers-verification` for behavior changes, diagnosis, review, and evidence. Use the .NET skills for the worker repository.
+- For behavior changes, add a focused failing test, confirm the expected failure, implement the smallest correct change, then run the relevant full suite. Do not suppress warnings or weaken tests.
+- Read the installed Next.js guides from `node_modules/next/dist/docs/` before editing Next.js code. The current installed version is pinned in `package.json`; the generated Next.js rules above must be preserved.
+- Keep authentication and authorization server-side. The role set is exactly `TECHNICIAN`, `ADMIN`, and `SUPER_ADMIN`; identity authorization must use stable provider subjects, never email alone.
+- Keep all real infrastructure connectors disabled by default. Do not trust user-supplied discovery details as current-source verification; label them user-supplied or unverified until authorized isolated testing confirms them.
+
+## Verified source state (2026-12-01)
+
+- Ticket data remains in the existing Google Sheets or Microsoft Graph Excel repositories. It has not moved to Neon.
+- Google Auth.js sign-in is the default; tenant-pinned Entra is opt-in. Both providers require an active PostgreSQL `application_users` row bound to Google OIDC subject or Entra tenant/object ID. The email address is display/contact data.
+- `db/migrations/0001_automation.sql` defines user, worker, job, approval, attempt, onboarding-step, and audit tables. It was applied and tested only on disposable local PostgreSQL 17; no hosted Neon project or connection string is configured.
+- The schema enforces immutable job type/requester/idempotency/parameters, approval hash binding, active Super Admin decisions, self-approval denial, legal state transitions, approval evidence retention, and append-only audit events.
+- The portal locally implements authenticated submission/status, Super Admin pending-job review/decision and provider-bound user management, paginated audit reads, and bearer-authenticated worker claim/renew/step-completion APIs. Submission transactionally persists onboarding operation plans in `automation_job_steps`; standalone and onboarding steps track claims, completion, retry, cancellation, and uncertain outcomes. The worker requires all sub-operation capabilities for a combined onboarding claim, reports each step under the same renewable lease, and retries only incomplete known-failed steps. Status returns `SIMULATION_ONLY`, `MIXED_SIMULATED`, or `WORKER_DEFINED`. AD and ID Flow results are explicitly simulation-only. A local cross-repository harness exercises portal approval through the real .NET worker and local PostgreSQL using synthetic data. Mutation routes require same-origin JSON and bounded bodies. Worker tokens are SHA-256 hashed; capability allowlists, five-minute leases, attempts, bounded retries, and manual reconciliation are implemented. The .NET worker retains SQLite mode and refuses Production/Staging. Its optional Exchange remote PowerShell adapter is Development-only, Windows-only, and not lab-verified.
+- `application_users.legacy_employee_uid` preserves the prior ticket UID when explicitly migrated; no production user import has been performed.
+- Legacy ticket-role mapping does not promote `EMPLOYEE`; `IT_AGENT` maps to `TECHNICIAN`, and `ADMIN` remains `ADMIN`.
+- Local quality checks use ESLint, TypeScript, Vitest, a Next.js production build, PostgreSQL integration tests, and dependency auditing. `.github/workflows/verify.yml` runs them with a disposable PostgreSQL 17 service.
+
+## Remaining local roadmap
+
+1. Review provider identity mappings, migrate approved users, and bootstrap the first Super Admin; local create/update UI and APIs exist, but no production identity migration has run.
+2. Multi-step onboarding orchestration is implemented and locally simulated end-to-end. AD and ID Flow remain simulation-only; verify deployment expectations and real connector blockers.
+3. Implement and validate real AD and ID Flow connectors only after resolving password delivery, group approval, Access ID allocation/photo format, helper bitness, and print reconciliation. Keep real infrastructure connectors disabled until then.
+4. Complete installation, migration, rollback, security, and deployment documentation; the Windows package is buildable but production use remains blocked by unverified connectors and unknown deployment configuration.
+5. Keep production identity, network, service-account, Exchange/AD/ID Flow, and printer activation as administrator-approved blockers.
