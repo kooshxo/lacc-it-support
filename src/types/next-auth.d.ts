@@ -13,6 +13,7 @@ declare module "next-auth" {
 
 declare module "next-auth/jwt" {
   interface JWT {
+    googleSubject?: string;
     authProvider?: string;
     entraTenantId?: string;
     entraObjectId?: string;

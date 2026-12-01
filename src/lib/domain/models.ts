@@ -15,16 +15,11 @@ export function roleFromLegacyAssignment(value: string): Role | null {
   }
 }
 
-export const ticketStatuses = [
-  "NEW",
-  "ASSIGNED",
-  "IN_PROGRESS",
-  "WAITING_ON_USER",
-  "WAITING_ON_VENDOR",
-  "RESOLVED",
-  "CLOSED",
-] as const;
-export type TicketStatus = (typeof ticketStatuses)[number];
+/** Statuses staff may set. Legacy values remain readable for imported records. */
+export const ticketStatuses = ["NEW", "IN_PROGRESS", "RESOLVED"] as const;
+export const legacyTicketStatuses = ["ASSIGNED", "WAITING_ON_USER", "WAITING_ON_VENDOR", "CLOSED"] as const;
+export type EditableTicketStatus = (typeof ticketStatuses)[number];
+export type TicketStatus = EditableTicketStatus | (typeof legacyTicketStatuses)[number];
 
 export const priorities = ["P1", "P2", "P3", "P4"] as const;
 export type Priority = (typeof priorities)[number];
@@ -39,7 +34,7 @@ export interface Employee {
   displayName: string;
   departmentUid: string;
   locationUid: string;
-  role: Role;
+  role: Role | "EMPLOYEE" | "IT_AGENT";
   active: boolean;
 }
 
@@ -65,6 +60,10 @@ export interface Ticket {
   createdAt: string;
   updatedAt: string;
   resolvedAt: string;
+  /** Set when an explicitly solved ticket is reopened; preserves older source completion fields. */
+  reopenedAt?: string;
+  /** The person who actually completed the work; never inferred from shared login identity. */
+  completedBy?: string;
   version: number;
   /** Source-of-truth fields; historical staff is not an active assignment. */
   historicalStaff?: string;
@@ -72,6 +71,12 @@ export interface Ticket {
   sourceSolvedValue?: string;
   sourceSolvedDate?: string;
   completionTimestamp?: string;
+  sourceTicketNumber?: string;
+  sourceSpreadsheetRow?: number;
+  /** Google Forms submissions are email-claimed, not identity-verified. */
+  requesterIdentityVerified?: boolean;
+  sourceFormId?: string;
+  sourceFormResponseId?: string;
 }
 
 export interface TicketMessage {
@@ -109,16 +114,11 @@ export interface AttachmentRecord {
   uploadedAt: string;
 }
 
-export interface TicketDetail {
-  ticket: Ticket;
-  messages: TicketMessage[];
-  events: TicketEvent[];
-  attachments: AttachmentRecord[];
-}
+export interface TicketDetail { ticket: Ticket; messages: TicketMessage[]; events: TicketEvent[]; attachments: AttachmentRecord[] }
 
 export interface HealthCheck {
   status: "healthy" | "degraded" | "unconfigured";
-  backend: "graph" | "fixture" | "google";
+  backend: "graph" | "fixture" | "google" | "sql";
   workbookReadable: boolean;
   workbookWritable: boolean;
   schemaVersion: string | null;

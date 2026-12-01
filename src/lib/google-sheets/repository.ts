@@ -1,136 +1,107 @@
 import "server-only";
-import type {
-  AttachmentRecord,
-  Employee,
-  HealthCheck,
-  Priority,
-  Ticket,
-  TicketDetail,
-  TicketEvent,
-  TicketMessage,
-  TicketStatus,
-} from "@/lib/domain/models";
+import type { AttachmentRecord, Employee, HealthCheck, Priority, Ticket, TicketDetail, TicketEvent, TicketMessage, TicketStatus } from "@/lib/domain/models";
 import { canManageTickets, canReadTicket } from "@/lib/domain/policy";
 import type { MessageCreateInput, TicketCreateInput, TicketUpdateInput } from "@/lib/domain/schemas";
-import { readGoogleSheetIntakeRows, updateGoogleSheetIntakeRow } from "./client";
-import { hasRealSourceValue, isCompletionValue, isValidSourceDate } from "@/lib/domain/resolution";
-import {
-  AuthorizationError,
-  ConflictError,
-  NotFoundError,
-  type TicketFilter,
-  type TicketRepository,
-  WorkbookUnavailableError,
-} from "@/lib/excel/repository";
+import { columnLetter, readGoogleSheetIntakeTable, updateGoogleSheetIntakeRow } from "./client";
+import { AuthorizationError, ConflictError, NotFoundError, type TicketFilter, type TicketRepository, WorkbookUnavailableError } from "@/lib/excel/repository";
+import { canonicalTicketStatus } from "@/lib/domain/ticket-status";
+import { parseGoogleFormsTimestamp } from "./time";
+import { ticketMetadataVersion } from "./version";
 
-const field = (row: unknown[], index: number) => String(row[index] ?? "").trim();
-const asDate = (value: string) => {
-  const date = new Date(value);
-  return Number.isNaN(date.valueOf()) ? null : date;
+const field = (row: unknown[], index: number | undefined) => String(index === undefined ? "" : row[index] ?? "").trim();
+const asDate = parseGoogleFormsTimestamp;
+const cutoff = new Date("2026-11-07T00:00:00-05:00");
+const statusFor = (status: string, solved: string): TicketStatus => {
+  if (status) {
+    const normalized = canonicalTicketStatus(status);
+    if (normalized === "IN_PROGRESS" || normalized === "RESOLVED" || normalized === "NEW") return normalized;
+  }
+  return String(solved).toLowerCase() === "true" || String(solved).toLowerCase() === "yes" ? "RESOLVED" : "NEW";
 };
-const lastWednesday = (now = new Date()) => {
-  const date = new Date(now);
-  date.setHours(0, 0, 0, 0);
-  const days = (date.getDay() - 3 + 7) % 7 || 7;
-  date.setDate(date.getDate() - days);
-  return date;
-};
-const statusFor = (solved: string, solvedDate: string, completion: string, staff: string): TicketStatus =>
-  isCompletionValue(solved) ||
-  isValidSourceDate(solvedDate) ||
-  isValidSourceDate(completion) ||
-  hasRealSourceValue(staff)
-    ? "RESOLVED"
-    : "NEW";
+
+type Columns = Record<string, number>;
+function columns(headers: unknown[]): Columns {
+  const normalized = headers.map((h) => String(h ?? "").trim().toLowerCase());
+  const find = (test: (value: string) => boolean, required = true) => {
+    const index = normalized.findIndex(test);
+    if (required && index < 0) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
+    return index;
+  };
+  return {
+    timestamp: find((v) => v.startsWith("timestamp")), email: find((v) => v.includes("lacc work email")),
+    department: find((v) => v.startsWith("department")), phone: find((v) => v.startsWith("phone"), false),
+    extension: find((v) => v.startsWith("extension"), false), category: find((v) => v.startsWith("what do you need")),
+    problem: find((v) => v.startsWith("describe your problem"), false), access: find((v) => v.startsWith("describe the badge"), false),
+    site: find((v) => v.startsWith("site / building"), false), name: find((v) => v.startsWith("requester full name"), false),
+    resolved: find((v) => v.startsWith("resolved"), false), staff: find((v) => v.startsWith("staff resolved"), false),
+    ticketId: find((v) => v === "ticket id", false), status: find((v) => v === "status", false),
+    resolvedAt: find((v) => v === "resolved at", false), resolvedAtIso: find((v) => v === "resolved at iso", false), resolution: find((v) => v === "resolution details", false), updatedAt: find((v) => v === "last updated at", false),
+  };
+}
 
 type IntakeTicket = Ticket & { sourceRow: number };
 
-function ticketFrom(row: unknown[], sourceRow: number): IntakeTicket | null {
-  const created = asDate(field(row, 0));
-  if (!created || created < lastWednesday()) return null;
-  const requesterEmail = field(row, 4).toLowerCase();
-  const detail = field(row, 7);
-  const needs = field(row, 8);
-  const solved = field(row, 10);
-  const resolutionNotes = field(row, 12);
-  const solvedDate = field(row, 14);
-  const completion = field(row, 15);
-  const staff = field(row, 17);
+function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket | null {
+  const created = asDate(field(row, c.timestamp));
+  if (!created || created < cutoff) return null;
+  const requesterEmail = field(row, c.email).toLowerCase();
+  const detail = [field(row, c.problem), field(row, c.access)].filter(Boolean).join("\n");
+  const needs = field(row, c.category);
+  const solved = field(row, c.resolved);
+  const status = field(row, c.status);
+  const resolvedAt = field(row, c.resolvedAtIso) || field(row, c.resolvedAt);
+  const resolutionNotes = field(row, c.resolution);
+  const staff = field(row, c.staff);
   const ticket: IntakeTicket = {
     sourceRow,
-    ticketUid: `google-row-${sourceRow}`,
+    ticketUid: field(row, c.ticketId) || `google-row-${sourceRow}`,
     ticketNumber: `GS-${sourceRow}`,
     operationUid: "",
     requesterUid: requesterEmail || `requester-${sourceRow}`,
     requesterEmail,
-    requesterName: field(row, 1) || "Unidentified requester",
+    requesterName: field(row, c.name) || requesterEmail || "Unidentified requester",
     subject: needs || detail.slice(0, 100) || "IT support request",
     description: detail || needs || "No additional details supplied.",
-    category: field(row, 11) || needs || "General IT",
+    category: needs || "General IT",
     priority: "P3" as Priority,
-    status: statusFor(solved, solvedDate, completion, staff),
+    status: statusFor(status, solved),
     assigneeUid: "",
-    departmentUid: field(row, 5),
-    locationUid: field(row, 6),
+    departmentUid: field(row, c.department),
+    locationUid: field(row, c.site),
     assetUid: "",
     impact: "ONE",
     workBlocked: false,
     workaroundAvailable: false,
     createdAt: created.toISOString(),
-    updatedAt: completion && asDate(completion) ? asDate(completion)!.toISOString() : created.toISOString(),
-    resolvedAt:
-      solved.toLowerCase() === "yes" && completion && asDate(completion) ? asDate(completion)!.toISOString() : "",
-    version: sourceRow,
+    updatedAt: field(row, c.updatedAt) || created.toISOString(),
+    resolvedAt: resolvedAt && asDate(resolvedAt) ? asDate(resolvedAt)!.toISOString() : "",
+    version: ticketMetadataVersion(sourceRow, [field(row, c.updatedAt), field(row, c.status), field(row, c.resolvedAt), field(row, c.resolution), field(row, c.staff), field(row, c.resolved)]),
+    completedBy: staff,
     historicalStaff: staff,
     resolutionNotes,
     sourceSolvedValue: solved,
-    sourceSolvedDate: solvedDate,
-    completionTimestamp: completion,
+    sourceSolvedDate: resolvedAt,
+    completionTimestamp: resolvedAt,
   };
+  ticket.status = statusFor(status, solved);
   return ticket;
 }
 
 export class GoogleSheetTicketRepository implements TicketRepository {
-  private async tickets() {
-    return (await readGoogleSheetIntakeRows())
-      .map((row, index) => ticketFrom(row, index + 2))
-      .filter((ticket): ticket is IntakeTicket => ticket !== null);
-  }
+  private async tickets() { const table = await readGoogleSheetIntakeTable(); const c = columns(table.headers); return table.rows.map((row, index) => ticketFrom(row, index + 2, c)).filter((ticket): ticket is IntakeTicket => ticket !== null); }
 
   async getEmployeeByEmail(email: string): Promise<Employee | null> {
     const normalized = email.trim().toLowerCase();
     if (!normalized) return null;
-    return {
-      employeeUid: normalized,
-      email: normalized,
-      displayName: process.env.DEMO_STAFF_NAME ?? "IT Staff",
-      departmentUid: "IT",
-      locationUid: "LACC",
-      role: "TECHNICIAN",
-      active: true,
-    };
+    return { employeeUid: normalized, email: normalized, displayName: process.env.DEMO_STAFF_NAME ?? "IT Staff", departmentUid: "IT", locationUid: "LACC", role: "ADMIN", active: true };
   }
 
   async listTickets(filter: TicketFilter = {}) {
     let tickets = await this.tickets();
-    if (filter.requesterUid) tickets = tickets.filter((ticket) => ticket.requesterUid === filter.requesterUid);
+    if (filter.requesterUid || filter.requesterEmail) tickets = tickets.filter((ticket) => ticket.requesterUid === filter.requesterUid || Boolean(filter.requesterEmail && ticket.requesterEmail === filter.requesterEmail.toLowerCase()));
     if (filter.status) tickets = tickets.filter((ticket) => ticket.status === filter.status);
     if (filter.assigneeUid) tickets = tickets.filter((ticket) => ticket.assigneeUid === filter.assigneeUid);
-    if (filter.query) {
-      const query = filter.query.toLowerCase();
-      tickets = tickets.filter((ticket) =>
-        [
-          ticket.ticketNumber,
-          ticket.requesterName,
-          ticket.requesterEmail,
-          ticket.subject,
-          ticket.description,
-          ticket.category,
-          ticket.departmentUid,
-          ticket.locationUid,
-        ].some((value) => value.toLowerCase().includes(query)),
-      );
-    }
+    if (filter.query) { const query = filter.query.toLowerCase(); tickets = tickets.filter((ticket) => [ticket.ticketNumber, ticket.requesterName, ticket.requesterEmail, ticket.subject, ticket.description, ticket.category, ticket.departmentUid, ticket.locationUid].some((value) => value.toLowerCase().includes(query))); }
     return tickets.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   }
 
@@ -141,106 +112,37 @@ export class GoogleSheetTicketRepository implements TicketRepository {
     return { ticket, messages: [], events: [], attachments: [] };
   }
 
-  async createTicket(input: TicketCreateInput, requester: Employee): Promise<Ticket> {
-    void input;
-    void requester;
-    throw new WorkbookUnavailableError("New requests are submitted through the LACC IT request form.");
-  }
-  async addMessage(ticketUid: string, input: MessageCreateInput, actor: Employee): Promise<TicketMessage> {
-    void ticketUid;
-    void input;
-    void actor;
-    throw new WorkbookUnavailableError("Messages are not stored in the source request form.");
-  }
-  async addAttachment(record: AttachmentRecord, actor: Employee): Promise<void> {
-    void record;
-    void actor;
-    throw new WorkbookUnavailableError("Attachments are not stored in the source request form.");
-  }
-  async listEvents(ticketUid: string): Promise<TicketEvent[]> {
-    void ticketUid;
-    return [];
-  }
+  async createTicket(input: TicketCreateInput, requester: Employee): Promise<Ticket> { void input; void requester; throw new WorkbookUnavailableError("New requests are submitted through the LACC IT request form."); }
+  async addMessage(ticketUid: string, input: MessageCreateInput, actor: Employee): Promise<TicketMessage> { void ticketUid; void input; void actor; throw new WorkbookUnavailableError("Messages are not stored in the source request form."); }
+  async addAttachment(record: AttachmentRecord, actor: Employee): Promise<void> { void record; void actor; throw new WorkbookUnavailableError("Attachments are not stored in the source request form."); }
+  async listEvents(ticketUid: string): Promise<TicketEvent[]> { void ticketUid; return []; }
 
   async updateTicket(ticketUid: string, input: TicketUpdateInput, actor: Employee): Promise<Ticket> {
     if (!canManageTickets(actor)) throw new AuthorizationError();
     const ticket = (await this.tickets()).find((item) => item.ticketUid === ticketUid);
     if (!ticket) throw new NotFoundError();
     if (ticket.version !== input.expectedVersion) throw new ConflictError();
-    if (input.status === "NEW") {
-      await updateGoogleSheetIntakeRow(ticket.sourceRow, [
-        ["K", "FALSE"],
-        ["M", ""],
-        ["O", ""],
-        ["P", "FALSE"],
-        ["R", "TBD"],
-      ]);
-      return {
-        ...ticket,
-        status: "NEW",
-        assigneeUid: "",
-        historicalStaff: "TBD",
-        resolutionNotes: "",
-        sourceSolvedValue: "FALSE",
-        sourceSolvedDate: "",
-        completionTimestamp: "FALSE",
-        updatedAt: new Date().toISOString(),
-        resolvedAt: "",
-      };
+    const nextStatus = canonicalTicketStatus(input.status ?? ticket.status);
+    const now = new Date().toISOString();
+    const staff = input.completedBy?.trim() ?? ticket.completedBy ?? "";
+    const table = await readGoogleSheetIntakeTable();
+    const c = columns(table.headers);
+    const updates: Array<[string, string]> = [[columnLetter(c.status), nextStatus], [columnLetter(c.updatedAt), now]];
+    if (nextStatus === "RESOLVED") {
+      updates.push([columnLetter(c.resolved), "TRUE"], [columnLetter(c.staff), staff], [columnLetter(c.resolvedAt), now]);
+      if (c.resolvedAtIso !== undefined) updates.push([columnLetter(c.resolvedAtIso), now]);
+    } else {
+      updates.push([columnLetter(c.resolved), "FALSE"], [columnLetter(c.resolvedAt), ""]);
+      if (input.completedBy !== undefined) updates.push([columnLetter(c.staff), staff]);
     }
-    if (input.status !== "RESOLVED" && input.status !== "CLOSED") return ticket;
-    const completedAt = new Date().toISOString();
-    const staff = input.completedBy || actor.displayName;
-    const solvedDate = completedAt.slice(0, 10);
-    const updates: Array<[string, string]> = [
-      ["K", "Yes"],
-      ["O", solvedDate],
-      ["P", "TRUE"],
-      ["R", staff],
-    ];
-    if (input.resolutionNotes) updates.push(["M", input.resolutionNotes]);
-    await updateGoogleSheetIntakeRow(ticket.sourceRow, updates);
-    return {
-      ...ticket,
-      status: "RESOLVED",
-      assigneeUid: "",
-      historicalStaff: staff,
-      resolutionNotes: input.resolutionNotes || ticket.resolutionNotes,
-      sourceSolvedValue: "Yes",
-      sourceSolvedDate: solvedDate,
-      completionTimestamp: "TRUE",
-      updatedAt: completedAt,
-      resolvedAt: completedAt,
-    };
+    if (input.resolutionNotes !== undefined) updates.push([columnLetter(c.resolution), input.resolutionNotes]);
+    await updateGoogleSheetIntakeRow(ticket.sourceRow, updates, { timestamp: ticket.createdAt, email: ticket.requesterEmail, ticketId: ticket.ticketUid.startsWith("google-row-") ? undefined : ticket.ticketUid, version: ticket.version });
+    return { ...ticket, status: nextStatus, completedBy: staff, resolutionNotes: input.resolutionNotes ?? ticket.resolutionNotes, updatedAt: now, resolvedAt: nextStatus === "RESOLVED" ? now : "", version: ticketMetadataVersion(ticket.sourceRow, [now, nextStatus, nextStatus === "RESOLVED" ? now : "", input.resolutionNotes ?? ticket.resolutionNotes ?? "", staff, nextStatus === "RESOLVED" ? "TRUE" : "FALSE"]) };
   }
 
   async healthCheck(): Promise<HealthCheck> {
     const started = Date.now();
-    try {
-      await this.tickets();
-      return {
-        status: "healthy",
-        backend: "google",
-        workbookReadable: true,
-        workbookWritable: true,
-        schemaVersion: "Google form intake",
-        missingTables: [],
-        problems: [],
-        checkedAt: new Date().toISOString(),
-        latencyMs: Date.now() - started,
-      };
-    } catch (error) {
-      return {
-        status: "unconfigured",
-        backend: "google",
-        workbookReadable: false,
-        workbookWritable: false,
-        schemaVersion: null,
-        missingTables: [],
-        problems: [error instanceof Error ? error.message : "Google Sheets check failed."],
-        checkedAt: new Date().toISOString(),
-        latencyMs: Date.now() - started,
-      };
-    }
+    try { await this.tickets(); return { status: "healthy", backend: "google", workbookReadable: true, workbookWritable: true, schemaVersion: "Google form intake", missingTables: [], problems: [], checkedAt: new Date().toISOString(), latencyMs: Date.now() - started }; }
+    catch (error) { return { status: "unconfigured", backend: "google", workbookReadable: false, workbookWritable: false, schemaVersion: null, missingTables: [], problems: [error instanceof Error ? error.message : "Google Sheets check failed."], checkedAt: new Date().toISOString(), latencyMs: Date.now() - started }; }
   }
 }

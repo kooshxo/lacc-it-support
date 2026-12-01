@@ -7,79 +7,27 @@ import { Separator } from "./ui/separator";
 import { MobileNav } from "./mobile-nav";
 
 export function AppShell({ employee, children }: { employee: Employee; children: React.ReactNode }) {
-  const admin = employee.role === "ADMIN" || employee.role === "SUPER_ADMIN";
+  const elevated = employee.role !== "EMPLOYEE";
   return (
     <div className="min-h-screen bg-muted/30">
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:p-3"
-      >
-        Skip to content
-      </a>
-      <header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6">
-          <Link href="/dashboard">
-            <BrandMark />
-          </Link>
-          <div className="flex items-center gap-3">
-            <div className="hidden text-right sm:block">
-              <p className="text-sm font-medium">{employee.displayName}</p>
-              <p className="text-xs text-muted-foreground">{employee.role.replace("_", " ")}</p>
-            </div>
-            <Button asChild variant="ghost" size="icon" aria-label="Sign out">
-              <Link href="/api/auth/signout">
-                <LogOut className="size-4" />
-              </Link>
-            </Button>
-          </div>
-        </div>
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-50 focus:rounded-md focus:bg-background focus:p-3">Skip to content</a>
+      <header data-app-header className="sticky top-0 z-40 border-b bg-background/95 backdrop-blur">
+        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6"><Link href={elevated ? "/it" : "/dashboard"}><BrandMark /></Link><div className="flex items-center gap-3"><div className="hidden text-right sm:block"><p className="text-sm font-medium">{employee.displayName}</p><p className="text-xs text-muted-foreground">{employee.role.replace("_", " ")}</p></div><Button asChild variant="ghost" size="icon" aria-label="Sign out"><Link href="/api/auth/signout"><LogOut className="size-4" /></Link></Button></div></div>
       </header>
-      <div className="mx-auto grid max-w-7xl md:grid-cols-[220px_1fr]">
-        <aside className="hidden min-h-[calc(100vh-4rem)] border-r bg-background p-4 md:block">
+      <div className="mx-auto grid max-w-7xl md:grid-cols-[248px_minmax(0,1fr)]">
+        <aside className="hidden min-h-[calc(100vh-4rem)] border-r bg-background p-4 text-foreground md:block">
           <nav className="space-y-1" aria-label="Primary navigation">
-            <NavLink href="/dashboard" icon={<LayoutDashboard />} label="Overview" />
-            <NavLink href="/requests/new" icon={<Plus />} label="Get IT help" />
-            <NavLink href="/requests" icon={<ClipboardList />} label="My requests" />
-            <Separator className="my-4" />
-            <NavLink href="/it" icon={<ShieldCheck />} label="Support inbox" />
-            <NavLink href="/it?state=ALL&page=1" icon={<ClipboardList />} label="All tickets" />
-            <NavLink href="/users" icon={<Users />} label="Users" />
-            <Separator className="my-4" />
-            <NavLink
-              href="https://lacc-asset-tracker.vercel.app"
-              icon={<PackageOpen />}
-              label="LACC inventory"
-              external
-            />
-            {admin && <NavLink href="/admin" icon={<Settings />} label="Administration" />}
+            {!elevated && <NavLink href="/dashboard" icon={<LayoutDashboard />} label="Overview" />}
+            {!elevated && <><NavLink href="/requests/new" icon={<Plus />} label="Badge & access request" /><NavLink href="/requests" icon={<ClipboardList />} label="My requests" /></>}
+            {!elevated && <NavLink href="/requests/onboarding/new" icon={<Users />} label="New Hire Setup / Preparación de nuevo empleado" />}
+            {elevated && <><Separator className="my-4" /><NavLink href="/it" icon={<ShieldCheck />} label="Support inbox" /><NavLink href="/it?state=ALL&page=1" icon={<ClipboardList />} label="All tickets" /><NavLink href="/users" icon={<Users />} label="Users" /><Separator className="my-4" /><NavLink href="/inventory" icon={<PackageOpen />} label="Asset Tracker" /><NavLink href="/inventory/agreements" icon={<ClipboardList />} label="Equipment agreements" /><NavLink href="/it/onboarding" icon={<Users />} label="New Hire Setup / Nuevas contrataciones" /><NavLink href="/it/printers" icon={<Settings />} label="Printer directory / Impresoras" />{employee.applicationUserId && <NavLink href="/automation" icon={<ShieldCheck />} label="Automation" />}{(employee.role === "ADMIN" || employee.role === "SUPER_ADMIN") && <NavLink href="/admin" icon={<Settings />} label="Administration" />}</>}
           </nav>
         </aside>
-        <main id="main" className="min-w-0 p-4 pb-24 sm:p-6 lg:p-8">
-          {children}
-        </main>
+        <main id="main" className="min-w-0 p-4 pb-24 sm:p-6 lg:p-8">{children}</main>
       </div>
-      <MobileNav admin={admin} />
+      <MobileNav elevated={elevated} admin={employee.role === "ADMIN" || employee.role === "SUPER_ADMIN"} automation={Boolean(employee.applicationUserId)} />
     </div>
   );
 }
 
-function NavLink({
-  href,
-  icon,
-  label,
-  external = false,
-}: {
-  href: string;
-  icon: React.ReactElement<{ className?: string }>;
-  label: string;
-  external?: boolean;
-}) {
-  return (
-    <Button asChild variant="ghost" className="w-full justify-start">
-      <Link href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined}>
-        {<span className="[&_svg]:size-4">{icon}</span>}
-        {label}
-      </Link>
-    </Button>
-  );
-}
+function NavLink({ href, icon, label, external = false }: { href: string; icon: React.ReactElement<{ className?: string }>; label: string; external?: boolean }) { return <Button asChild variant="ghost" className="h-auto min-h-10 min-w-0 w-full justify-start gap-3 whitespace-normal px-3 py-2 text-left leading-5"><Link href={href} target={external ? "_blank" : undefined} rel={external ? "noreferrer" : undefined}><span className="flex size-5 shrink-0 items-center justify-center [&_svg]:size-4">{icon}</span><span className="min-w-0 whitespace-normal break-words">{label}</span></Link></Button>; }

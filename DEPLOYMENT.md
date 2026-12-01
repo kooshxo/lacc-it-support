@@ -1,106 +1,32 @@
-# Deployment and operations
+# Deployment and cutover
 
-## Current activation status
+## Current state
 
-This repository is not ready for production activation of the new automation workflow. Portal submission, Super Admin approval/rejection, provider-bound user management, audit access, worker leases, step-level onboarding, and .NET outbound polling are locally implemented and tested. No Neon production database, worker credential, network path, or service-account permission is configured. The .NET process refuses to start outside Development/Testing; the Exchange adapter remains Development-only and unverified, while AD and ID Flow are simulation-only. Do not activate the workflow or apply the migration to production.
+- The public `lacc-it-support.vercel.app` domain is assigned to the ready SQL-backed Production deployment.
+- Production and Preview use separate Neon SQL databases with migrations 001–009 and restricted runtime roles.
+- Both databases contain the field-verified asset tracker snapshot, imported ticket history, and approved printer-reference fields. Password and credential data was excluded.
+- The bound Google Form Apps Script bridge and form-submit/retry triggers are installed. The public endpoint rejects unsigned requests as expected; a real Form submission still needs end-to-end confirmation in SQL.
+- The local source closes the old employee ticket pages inside the portal. Deploy this change before claiming the public app has no second intake route. Intended employee intake is only the public bilingual Google Form; the authenticated app is the IT workspace.
 
-The existing ticket repositories remain Google Sheets and Microsoft Graph Excel. Their production credentials and workbook configuration are environment-specific and must be confirmed by the LACC owner; this repository does not contain or inspect those values.
+## Remaining operational checks
 
-## Local portal development
+1. Submit one controlled request through the Form and verify it creates exactly one SQL ticket. Confirm idempotent delivery does not create a duplicate and retry behavior is observable.
+2. Review IT login, ticket triage/update, asset search and custody, printer directory, and new-hire setup on the public deployment.
+3. Confirm a restorable SQL backup and organizational sign-off before retiring Dom's asset tracker and historical ticket sheets. Keep those sources read-only until then.
 
-Use synthetic data and a local `.env.local` copied from `.env.example`:
+The source now uses a shared IT username and password. The password is checked against a salted scrypt hash in the Vercel Secret `IT_SHARED_PASSWORD_HASH`; the username is `IT_SHARED_USERNAME`. The shared account is attributed as `IT Staff`, so the app does not identify an individual technician. The rate-limit table is migrated additively during Vercel builds, using the environment’s owner and restricted runtime database URLs. Local builds do not run database migrations.
 
-```powershell
-pnpm install
-Copy-Item .env.example .env.local
-$env:DATA_BACKEND = "fixture"
-$env:AUTH_BYPASS = "true"
-pnpm dev
-```
+Before deploying this authentication change, generate a fresh password hash with `node scripts/generate-shared-it-login-hash.mjs` from an interactive terminal and save the printed hash directly as a Production Secret named `IT_SHARED_PASSWORD_HASH`. Never send the password or hash in chat or commit it. Production `IT_SHARED_USERNAME=Staff` is already configured. After saving the secret, redeploy so the production app receives it. The sign-in code allows only the shared identity when `DATA_BACKEND=sql`.
 
-`AUTH_BYPASS` is ignored in production code. Never set it in a hosted environment.
+## Migrated data
 
-## Local PostgreSQL verification
+- Asset tracker: 13 source tables and 439 rows, including 88 assets, 10 people, and 7 custody records. The authorized complete export was field-by-field verified in Production and Preview; raw JSON rows are retained alongside operational tables.
+- Ticket history: 4,412 nonempty source rows preserved; 4,328 timestamped rows are available as SQL tickets. Rows without valid ticket timestamps remain in the source snapshot.
+- Printer directory: approved location/IP reference fields only. No printer passwords or other credentials were copied.
+- The export contained no asset attachments. Existing source ticket numbers remain source metadata because some legacy numbers are duplicated.
 
-Use a disposable PostgreSQL 17 database only. Apply the schema, set `DATABASE_URL` to that local database, and run the integration suite:
+## Verification
 
-```powershell
-psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f db/migrations/0001_automation.sql
-pnpm test:integration
-```
+Preview and the Production-targeted deployment complete build and TypeScript checks. Inventory import verifiers compare all source records, and the ticket verifier compares original sheet cells. The signed endpoint was exercised in Preview and Production, including duplicate delivery; temporary validation tickets were removed. The public endpoint and Apps Script triggers are configured, but a real Form submission still needs confirmation.
 
-For hosted application traffic, the intended configuration is a pooled Neon `DATABASE_URL`; migration tooling must use a direct, non-pooled URL. This is guidance only; no hosted URL is configured here. Never print or commit database URLs.
-
-## Authentication configuration names
-
-- `AUTH_PROVIDER` — currently defaults to `google`; `microsoft-entra-id` is opt-in.
-- `AUTH_ENTRA_TENANT_ID` — single Entra tenant GUID used as the OIDC issuer.
-- `AUTH_MICROSOFT_ENTRA_ID_ID` and `AUTH_MICROSOFT_ENTRA_ID_SECRET` — Entra application credentials.
-- `DATABASE_URL` — server-only PostgreSQL connection string; users must have an active `application_users` row bound to their provider's stable subject.
-- `AUTH_SECRET` — Auth.js session encryption secret.
-
-Both providers require a matching active `application_users` row. Google uses its stable OIDC subject; Entra uses the tenant/object-ID pair. No production values are provided. A tenant administrator must verify the application registration, callback URL, allowed account type, secret lifecycle, and authorized object IDs before enabling Entra.
-
-For Vercel Preview only, the automation database client can use the Neon integration variable `LACCPREVIEW_DATABASE_URL` when `DATABASE_URL` is unset and `VERCEL_ENV` is exactly `preview`. Production never falls back to that variable. Verify that the Neon integration points to the isolated preview project before deploying.
-
-## Initial Super Admin bootstrap (not yet applied)
-
-After a database owner approves a non-production migration, an operator can seed the first Super Admin using the verified provider identity. The SQL parameter variables prevent values from being interpolated as SQL syntax:
-
-```powershell
-psql "$env:DATABASE_URL" `
-  -v email="authorized.staff@example.org" `
-  -v display_name="Authorized Staff" `
-  -v legacy_employee_uid="" `
-  -v google_subject="" `
-  -v entra_tenant_id="<verified-tenant-guid>" `
-  -v entra_object_id="<verified-object-guid>" `
-  -v ON_ERROR_STOP=1 `
-  -f db/seed/first-super-admin.sql
-```
-
-Use a verified Google subject instead by setting `google_subject` and leaving both Entra values empty. The seed script creates a single `SUPER_ADMIN` identity; it does not grant access based on email or domain alone. The script has not been run against any hosted database.
-
-## Future machine placement
-
-The intended topology is Vercel for the staff portal and broker, Neon for durable job/approval/audit data, and a separate internal domain-joined Windows worker making outbound HTTPS polling requests. An ID Flow workstation connector may be separate. The worker can be packaged as a self-contained Windows x64 executable, but it is not safe to install for production operation yet: the Exchange remote PowerShell adapter is Development-only and unverified, while AD and ID Flow outcomes are simulations. The application explicitly blocks Production/Staging environments.
-
-### Reproducible Windows package build
-
-Run this on a development machine with the .NET 10 SDK. It creates a self-contained, single-file Windows x64 publish directory; it does not install or start a Windows service:
-
-```powershell
-dotnet publish .\LACC.Exchange.Worker\LACC.Exchange.Worker.csproj `
-  --configuration Release `
-  --runtime win-x64 `
-  --self-contained true `
-  -p:PublishSingleFile=true `
-  -p:IncludeNativeLibrariesForSelfExtract=true `
-  --output .\artifacts\exchange-worker\win-x64
-```
-
-The current source package registers Windows Service lifetime. **Do not install this artifact as a production worker yet**: startup intentionally refuses non-Development/Testing environments. The remote Exchange adapter can only be selected explicitly in Development on Windows; AD and ID Flow operations return simulation-only outcomes. A Windows Server 2016 x64 machine is listed as supported for .NET 10 by Microsoft, but the intended separate worker host OS remains unknown; do not install custom software on the Exchange server without separate approval.
-
-The environment facts in the project brief are user-supplied, not reverified infrastructure state. In particular, Microsoft lists Exchange Server 2016 support ending October 14, 2025, and lists build `15.1.2507.61` as the October 2025 security update. A current supported Exchange target and current servicing state must be verified with the administrator before connector work. See [Microsoft's Exchange lifecycle record](https://learn.microsoft.com/en-us/lifecycle/products/exchange-server-2016) and [build table](https://learn.microsoft.com/en-us/exchange/new-features/build-numbers-and-release-dates).
-
-## Production checklist still required
-
-- Complete and review the user/role migration without promoting ordinary `EMPLOYEE` records.
-- Verify and migrate existing users with their stable provider identities, then assign approved roles and bootstrap the first Super Admin. The local UI/API for creating provider-bound users and updating roles is implemented, but no production user migration or identity verification has been run.
-- Validate and operate per-step onboarding orchestration in a controlled environment. Onboarding plans, same-lease step outcomes, retries that preserve completed steps, and manual reconciliation are locally implemented and cross-repository simulated. Real AD and ID Flow execution remains unsupported; their worker results are simulation-only. Current job leases last five minutes and renew while the worker confirms ownership; a timeout or rejected renewal stops processing and leads to manual reconciliation.
-- Validate the Development-only Exchange adapter only in an approved isolated lab. Production activation still requires a supported target, least-privilege identity, server-side RBAC/constrained endpoint, and reviewed security design.
-- Create and test a Neon branch migration with synthetic data; obtain database-owner approval before any production migration.
-- Verify Entra tenant and application registration with an administrator.
-- Verify worker host OS/runtime compatibility, outbound HTTPS route, service identity, and least-privilege AD/Exchange permissions.
-- Validate supported Exchange management methods, mailbox database selection, ID Flow record creation/ID allocation, and print-result reconciliation in an approved isolated environment.
-- Prepare backed-up migration/rollback and recovery procedures before deployment.
-
-## Machine-by-machine state
-
-- **Vercel portal:** source changes are local only. No deployment or production environment variables were changed.
-- **Neon PostgreSQL:** local integration tests use disposable PostgreSQL 17. The automation migration was also applied to the separate `lacc-unified-preview` Neon project, default branch `main`, after verifying that the Vercel Preview integration's project ID matches that project and differs from `lacc-unified-production`. Existing `lacc_tickets` (4,328 rows) and `inventory_assets` (89 rows) counts were unchanged; the new `application_users` table is empty. No production database was touched.
-- **Internal worker host:** the Windows x64 package command above is verified from this source; no service has been installed. Required worker settings are `AUTOMATION_BROKER_URL`, `AUTOMATION_WORKER_TOKEN`, and `JobStorage__ConnectionString`. Register only the worker capabilities it is approved and configured to execute; store a token digest rather than the raw token. Secret storage and service identity still need administrator approval.
-- **Exchange/AD systems:** no live connection, service identity, RBAC entry, or software installation exists. The optional Exchange client adapter has not been run against a server. AD results are simulation-only.
-- **ID Flow workstation and printer:** no helper, Access driver, database write, print command, or badge output exists. The .NET worker can report a simulation-only result for cardholder and print job contracts.
-
-No production deployment, hosted migration, credential access, Exchange/AD connection, or badge printing has been performed.
+Do not run `pnpm verify` as part of deployment unless requested. TypeScript and the Vercel production build are the release checks used for this cutover.
