@@ -98,7 +98,7 @@ The environment facts in the project brief are user-supplied, not reverified inf
 ## Machine-by-machine state
 
 - **Vercel portal:** source changes are local only. No deployment or production environment variables were changed.
-- **Neon PostgreSQL:** the migration is verified only against disposable local PostgreSQL 17. No hosted project has been configured or migrated.
+- **Neon PostgreSQL:** local integration tests use disposable PostgreSQL 17. The automation migration was also applied to the separate `lacc-unified-preview` Neon project, default branch `main`, after verifying that the Vercel Preview integration's project ID matches that project and differs from `lacc-unified-production`. Existing `lacc_tickets` (4,328 rows) and `inventory_assets` (89 rows) counts were unchanged; the new `application_users` table is empty. No production database was touched.
 - **Internal worker host:** the Windows x64 package command above is verified from this source; no service has been installed. Required worker settings are `AUTOMATION_BROKER_URL`, `AUTOMATION_WORKER_TOKEN`, and `JobStorage__ConnectionString`. Register only the worker capabilities it is approved and configured to execute; store a token digest rather than the raw token. Secret storage and service identity still need administrator approval.
 - **Exchange/AD systems:** no live connection, service identity, RBAC entry, or software installation exists. The optional Exchange client adapter has not been run against a server. AD results are simulation-only.
 - **ID Flow workstation and printer:** no helper, Access driver, database write, print command, or badge output exists. The .NET worker can report a simulation-only result for cardholder and print job contracts.
