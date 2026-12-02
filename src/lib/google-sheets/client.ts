@@ -23,13 +23,14 @@ const safeApiReasons = new Set([
   "accessNotConfigured", "authError", "backendError", "badRequest", "forbidden", "insufficientPermissions",
   "quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded",
 ]);
+const safeWriteFieldPath = /^(?:valueInputOption|data(?:\[\d{1,3}\])?(?:\.(?:range|values(?:\[\d{1,3}\]){0,2}))?)$/;
 const columnLetter = (index: number) => { let n = index + 1, result = ""; while (n > 0) { const r = (n - 1) % 26; result = String.fromCharCode(65 + r) + result; n = Math.floor((n - 1) / 26); } return result; };
 
 function safeGoogleApiErrorFields(payload: unknown): Record<string, string> {
   if (!payload || typeof payload !== "object" || !("error" in payload)) return {};
   const error = (payload as { error?: unknown }).error;
   if (!error || typeof error !== "object") return {};
-  const apiError = error as { status?: unknown; errors?: unknown };
+  const apiError = error as { status?: unknown; errors?: unknown; details?: unknown };
   const fields: Record<string, string> = {};
   if (typeof apiError.status === "string" && safeApiStatuses.has(apiError.status)) fields.apiStatus = apiError.status;
   if (Array.isArray(apiError.errors)) {
@@ -37,6 +38,21 @@ function safeGoogleApiErrorFields(payload: unknown): Record<string, string> {
       .map((item) => item && typeof item === "object" && "reason" in item ? (item as { reason?: unknown }).reason : undefined)
       .find((item): item is string => typeof item === "string" && safeApiReasons.has(item));
     if (reason) fields.apiReason = reason;
+  }
+  if (Array.isArray(apiError.details)) {
+    for (const detail of apiError.details) {
+      if (!detail || typeof detail !== "object") continue;
+      const item = detail as { "@type"?: unknown; fieldViolations?: unknown };
+      if (item["@type"] !== "type.googleapis.com/google.rpc.BadRequest" || !Array.isArray(item.fieldViolations)) continue;
+      const field = item.fieldViolations
+        .map((violation) => violation && typeof violation === "object" && "field" in violation ? (violation as { field?: unknown }).field : undefined)
+        .find((candidate): candidate is string => typeof candidate === "string" && safeWriteFieldPath.test(candidate));
+      if (field) {
+        fields.apiReason ??= "badRequest";
+        fields.apiField = field;
+        break;
+      }
+    }
   }
   return fields;
 }

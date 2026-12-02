@@ -51,6 +51,10 @@ describe("Google Sheets API errors", () => {
         status: "PRIVATE_VALUE",
         message: "sensitive response text",
         errors: [{ reason: "private@example.com" }],
+        details: [{
+          "@type": "type.googleapis.com/google.rpc.BadRequest",
+          fieldViolations: [{ field: "privateTicketText", description: "sensitive field text" }],
+        }],
       },
     }), { status: 400 }));
 
@@ -62,6 +66,30 @@ describe("Google Sheets API errors", () => {
     });
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("sensitive response text");
     expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("private@example.com");
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("privateTicketText");
+  });
+
+  it("logs the rejected API field without logging its description", async () => {
+    vi.mocked(fetch).mockResolvedValue(new Response(JSON.stringify({
+      error: {
+        status: "INVALID_ARGUMENT",
+        details: [{
+          "@type": "type.googleapis.com/google.rpc.BadRequest",
+          fieldViolations: [{ field: "data[0].range", description: "contains private ticket data" }],
+        }],
+      },
+    }), { status: 400 }));
+
+    await expect(updateGoogleSheetIntakeRow(44, [["S", "RESOLVED"]])).rejects.toThrow();
+
+    expect(console.error).toHaveBeenCalledWith("google_sheets_api_request_failed", {
+      operation: "write",
+      httpStatus: 400,
+      apiStatus: "INVALID_ARGUMENT",
+      apiReason: "badRequest",
+      apiField: "data[0].range",
+    });
+    expect(JSON.stringify(vi.mocked(console.error).mock.calls)).not.toContain("contains private ticket data");
   });
 
   it("preserves the generic error when Google returns a non-JSON response", async () => {
