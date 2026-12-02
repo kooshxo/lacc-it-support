@@ -55,6 +55,7 @@ describe("runtime storage safety", () => {
     expect(() => assertSafeSqlConfiguration("postgresql://user:pass@production.example/neondb")).toThrow(/approved Neon endpoint/);
     expect(() => assertSafeSqlConfiguration("postgresql://user:pass@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb")).not.toThrow();
     expect(() => assertSafeSqlConfiguration("postgresql://user:pass@ep-dry-snow-bb06sndo.c-15.us-east-1.aws.neon.tech/neondb")).not.toThrow();
+    expect(() => assertSafeSqlConfiguration("postgresql://user:pass@ep-dry-snow-bb06sndo-pooler.c-15.us-east-1.aws.neon.tech/neondb")).not.toThrow();
   });
 
   it("allows only the approved Production Neon endpoint", () => {
@@ -63,5 +64,6 @@ describe("runtime storage safety", () => {
     expect(() => assertSafeSqlConfiguration("postgresql://user:pass@ep-green-meadow-bcqt6qig-pooler.c-16.us-east-1.aws.neon.tech/neondb")).not.toThrow();
     expect(() => assertSafeSqlConfiguration("postgresql://user:pass@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb")).toThrow(/approved Neon endpoint/);
     expect(() => assertSafeSqlConfiguration("postgresql://user:pass@ep-dry-snow-bb06sndo.c-15.us-east-1.aws.neon.tech/neondb")).toThrow(/approved Neon endpoint/);
+    expect(() => assertSafeSqlConfiguration("postgresql://user:pass@ep-dry-snow-bb06sndo-pooler.c-15.us-east-1.aws.neon.tech/neondb")).toThrow(/approved Neon endpoint/);
   });
 });
