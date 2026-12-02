@@ -35,8 +35,11 @@ export type RequesterDirectoryEntry = {
   identityConflict: boolean;
 };
 
-export async function listRecentRequesterDirectory(tickets: Ticket[]): Promise<RequesterDirectoryEntry[]> {
-  const historical = await historicalDirectory();
+export async function listRecentRequesterDirectory(
+  tickets: Ticket[],
+  options: { includeHistorical?: boolean } = {},
+): Promise<RequesterDirectoryEntry[]> {
+  const historical = options.includeHistorical === false ? [] : await historicalDirectory();
   const byEmail = new Map<string, RequesterDirectoryEntry>();
   const ensure = (email: string) => {
     const normalized = email.trim().toLowerCase();
