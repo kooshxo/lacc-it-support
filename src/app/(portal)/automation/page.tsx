@@ -3,10 +3,23 @@ import { AutomationConsole } from "@/components/automation-console";
 import { AutomationRequest } from "@/components/automation-request";
 import { requireAgent } from "@/lib/authz";
 import { canSubmitProvisioningJobs } from "@/lib/domain/automation-authorization";
+import { getOnboardingRequest } from "@/lib/sql/it-operations";
+import { onboardingAutomationEmployee } from "@/lib/onboarding-automation";
 
-export default async function AutomationPage() {
+export default async function AutomationPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ onboardingRequestId?: string }>;
+}) {
   const employee = await requireAgent();
   if (!employee.applicationUserId) redirect("/access-denied");
+  const { onboardingRequestId } = await searchParams;
+  const source =
+    onboardingRequestId && employee.role !== "TECHNICIAN" ? await getOnboardingRequest(onboardingRequestId) : null;
+  if (onboardingRequestId && !source) redirect("/it/onboarding");
+  const reusedEmployee = source
+    ? onboardingAutomationEmployee(source, { samAccountName: "", department: "", title: "" })
+    : null;
   return (
     <div className="space-y-6">
       <div>
@@ -18,7 +31,19 @@ export default async function AutomationPage() {
           SIMULATION ONLY — local synthetic data. No directory, mailbox, cardholder or printer changes occur.
         </p>
       )}
-      <AutomationRequest maySubmit={canSubmitProvisioningJobs(employee)} />
+      <AutomationRequest
+        maySubmit={canSubmitProvisioningJobs(employee)}
+        sourceRequest={
+          source && reusedEmployee
+            ? {
+                id: source.id,
+                givenName: reusedEmployee.givenName,
+                surname: reusedEmployee.surname,
+                email: reusedEmployee.email,
+              }
+            : undefined
+        }
+      />
       {employee.role === "SUPER_ADMIN" && <AutomationConsole currentUserId={employee.applicationUserId} />}
     </div>
   );

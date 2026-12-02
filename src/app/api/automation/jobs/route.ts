@@ -46,7 +46,13 @@ export async function POST(request: Request) {
   if (!parsed.success) return Response.json({ error: "The automation job parameters are invalid." }, { status: 400 });
 
   try {
-    const result = await submitAutomationJob(actor, parsed.data, idempotencyKey);
+    const sourceOnboardingRequestId = request.headers.get("X-Onboarding-Request-ID")?.trim();
+    if (
+      sourceOnboardingRequestId &&
+      (sourceOnboardingRequestId.length > 200 || /[\u0000-\u001f]/.test(sourceOnboardingRequestId))
+    )
+      return Response.json({ error: "The onboarding request reference is invalid." }, { status: 400 });
+    const result = await submitAutomationJob(actor, parsed.data, idempotencyKey, sourceOnboardingRequestId);
     if (result.kind === "forbidden") return Response.json({ error: "Forbidden" }, { status: 403 });
     if (result.kind === "conflict")
       return Response.json(

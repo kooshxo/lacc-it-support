@@ -13,7 +13,13 @@ const operations = [
   ["IDFLOW_BADGE_PRINT", "Badge print"],
 ] as const;
 
-export function AutomationRequest({ maySubmit }: { maySubmit: boolean }) {
+export function AutomationRequest({
+  maySubmit,
+  sourceRequest,
+}: {
+  maySubmit: boolean;
+  sourceRequest?: { id: string; givenName: string; surname: string; email: string };
+}) {
   const pendingSubmission = useRef<{ body: string; key: string } | null>(null);
   const [operation, setOperation] = useState<string>("EMPLOYEE_ONBOARDING");
   const [jobId, setJobId] = useState("");
@@ -67,7 +73,11 @@ export function AutomationRequest({ maySubmit }: { maySubmit: boolean }) {
       await readStatus(
         await fetch("/api/automation/jobs", {
           method: "POST",
-          headers: { "Content-Type": "application/json", "Idempotency-Key": pendingSubmission.current.key },
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": pendingSubmission.current.key,
+            ...(sourceRequest ? { "X-Onboarding-Request-ID": sourceRequest.id } : {}),
+          },
           body,
         }),
       );
@@ -117,13 +127,32 @@ export function AutomationRequest({ maySubmit }: { maySubmit: boolean }) {
               </label>
               {employeeFields && (
                 <>
-                  <Field label="Given name" name="givenName" maxLength={100} />
-                  <Field label="Surname" name="surname" maxLength={100} />
+                  <Field
+                    label="Given name"
+                    name="givenName"
+                    maxLength={100}
+                    defaultValue={sourceRequest?.givenName}
+                    readOnly={Boolean(sourceRequest)}
+                  />
+                  <Field
+                    label="Surname"
+                    name="surname"
+                    maxLength={100}
+                    defaultValue={sourceRequest?.surname}
+                    readOnly={Boolean(sourceRequest)}
+                  />
                   <Field label="Account name" name="accountName" maxLength={20} pattern="[a-zA-Z0-9.-]+" />
                 </>
               )}
               {(employeeFields || operation === "EXCHANGE_MAILBOX_ENABLE") && (
-                <Field label="User principal name" name="upn" type="email" maxLength={256} />
+                <Field
+                  label="User principal name"
+                  name="upn"
+                  type="email"
+                  maxLength={256}
+                  defaultValue={sourceRequest?.email}
+                  readOnly={Boolean(sourceRequest)}
+                />
               )}
               {operation === "IDFLOW_CARDHOLDER_CREATE" && (
                 <Field label="Staff name" name="staffName" maxLength={255} />

@@ -68,3 +68,48 @@ test("local roles preserve ticketing and enforce submission, approval and simula
   await expect(superAdmin.getByRole("heading", { name: "System health", exact: true })).toBeVisible();
   await Promise.all([technician.close(), admin.close(), superAdmin.close()]);
 });
+
+test("existing New Hire Setup reuses employee details and shows simulated operation results", async ({ browser }) => {
+  const admin = await browser.newPage();
+  const superAdmin = await browser.newPage();
+  await admin.goto("http://localhost:3112/it/onboarding");
+  const request = admin.locator("article").filter({ hasText: "Synthetic Hire" });
+  await expect(request.getByText("synthetic.hire@example.invalid")).toBeVisible();
+  await request.getByRole("link", { name: "Start simulated provisioning" }).click();
+  await expect(admin.getByLabel("Given name")).toHaveValue("Synthetic");
+  await expect(admin.getByLabel("Surname")).toHaveValue("Hire");
+  await expect(admin.getByLabel("User principal name")).toHaveValue("synthetic.hire@example.invalid");
+  await admin.getByLabel("Account name").fill("synthetic.hire");
+  await admin.getByLabel("Department").fill("Programs");
+  await admin.getByLabel("Job title").fill("Coordinator");
+  await admin.getByRole("button", { name: "Submit request" }).click();
+  await expect(admin.getByRole("status")).toContainText("PENDING_APPROVAL");
+  await superAdmin.goto("http://localhost:3113/automation");
+  const pending = superAdmin.locator("article").filter({ hasText: "synthetic.hire@example.invalid" });
+  await pending.getByRole("button", { name: "Approve onboarding" }).click();
+  await expect
+    .poll(
+      async () => {
+        await admin.goto("http://localhost:3112/it/onboarding");
+        return await admin
+          .locator("article")
+          .filter({ hasText: "Synthetic Hire" })
+          .getByRole("heading", { name: /Provisioning: COMPLETED/ })
+          .count();
+      },
+      { timeout: 60_000 },
+    )
+    .toBe(1);
+  await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText("ad-account: COMPLETED");
+  await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText(
+    "exchange-mailbox: COMPLETED",
+  );
+  await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText(
+    "idflow-cardholder: COMPLETED",
+  );
+  await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText(
+    "idflow-badge-print: COMPLETED",
+  );
+  await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText("SIMULATION ONLY");
+  await Promise.all([admin.close(), superAdmin.close()]);
+});

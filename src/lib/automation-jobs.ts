@@ -94,6 +94,7 @@ export async function submitAutomationJob(
   actor: Employee,
   request: AutomationJobRequest,
   idempotencyKey: string,
+  sourceOnboardingRequestId?: string,
 ): Promise<SubmitAutomationJobResult> {
   if (
     !canSubmitProvisioningJobs(actor) ||
@@ -107,6 +108,44 @@ export async function submitAutomationJob(
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
+    if (sourceOnboardingRequestId) {
+      if (request.jobType !== "EMPLOYEE_ONBOARDING") {
+        await client.query("ROLLBACK");
+        return { kind: "conflict" };
+      }
+      const source = await client.query<{
+        first_name: string;
+        last_name: string;
+        main_contact_email: string;
+        automation_job_id: string | null;
+      }>(
+        "SELECT first_name, last_name, main_contact_email, automation_job_id FROM it_onboarding_requests WHERE id = $1 FOR UPDATE",
+        [sourceOnboardingRequestId],
+      );
+      const submittedEmployee = request.parameters.employee;
+      const record = source.rows[0];
+      if (
+        !record ||
+        submittedEmployee.givenName !== record.first_name ||
+        submittedEmployee.surname !== record.last_name ||
+        submittedEmployee.email !== record.main_contact_email.toLowerCase() ||
+        submittedEmployee.userPrincipalName !== record.main_contact_email.toLowerCase()
+      ) {
+        await client.query("ROLLBACK");
+        return { kind: "conflict" };
+      }
+      if (record.automation_job_id) {
+        const linked = await client.query<{ requester_id: string; idempotency_key: string }>(
+          "SELECT requester_id, idempotency_key FROM automation_jobs WHERE id = $1",
+          [record.automation_job_id],
+        );
+        const linkedJob = linked.rows[0];
+        if (linkedJob?.requester_id !== actor.applicationUserId || linkedJob.idempotency_key !== idempotencyKey) {
+          await client.query("ROLLBACK");
+          return { kind: "conflict" };
+        }
+      }
+    }
     const inserted = await client.query<JobRow>(
       "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256) VALUES ($1, 'PENDING_APPROVAL', $2, $3, $4, $5) ON CONFLICT (requester_id, idempotency_key) DO NOTHING RETURNING id, job_type, status, payload_sha256, attempt_count, created_at",
       [request.jobType, actor.applicationUserId, idempotencyKey, request.parameters, payloadHash],
@@ -121,10 +160,23 @@ export async function submitAutomationJob(
       if (!job) throw new Error("The idempotent automation job could not be read after conflict.");
       await client.query("COMMIT");
       if (job.job_type !== request.jobType || job.payload_sha256 !== payloadHash) return { kind: "conflict" };
+      if (sourceOnboardingRequestId) {
+        const linked = await client.query<{ id: string }>(
+          "SELECT id FROM it_onboarding_requests WHERE automation_job_id = $1",
+          [job.id],
+        );
+        if (linked.rows[0]?.id !== sourceOnboardingRequestId) return { kind: "conflict" };
+      }
       return { kind: "replayed", job: toJobStatus(job) };
     }
 
     const job = inserted.rows[0];
+    if (sourceOnboardingRequestId) {
+      await client.query(
+        "UPDATE it_onboarding_requests SET automation_job_id = $1, status = 'In progress', updated_at = now() WHERE id = $2",
+        [job.id, sourceOnboardingRequestId],
+      );
+    }
     await client.query(
       "INSERT INTO automation_approvals (job_id, job_type, requester_id, status, payload_sha256) VALUES ($1, $2, $3, 'PENDING', $4)",
       [job.id, job.job_type, actor.applicationUserId, payloadHash],
