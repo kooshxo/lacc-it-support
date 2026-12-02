@@ -3,7 +3,7 @@
 ## Implemented controls
 
 - Sign-in requires an active `application_users` record bound to a stable provider identity; company email-domain membership alone is insufficient.
-- Entra is pinned to `AUTH_ENTRA_TENANT_ID`; role lookup uses the tenant/object-ID pair. Google role lookup uses the stable OpenID Connect subject.
+- Entra is pinned to `AUTH_ENTRA_TENANT_ID`; role lookup uses the tenant/object-ID pair. Google role lookup uses the stable OpenID Connect subject. When `AUTH_PROVIDER` is unset, the only sign-in is the legacy Credentials provider, which has no automation role mapping.
 - User email is display/contact data, not the authorization key. Role lookup repeats on each protected request.
 - Application role values are restricted to `TECHNICIAN`, `ADMIN`, and `SUPER_ADMIN`. Provisioning submission and approval policy helpers deny technicians from submission and prevent self-approval.
 - `AUTH_BYPASS=true` is ignored in production. Fixture data is intended only for local development/tests.

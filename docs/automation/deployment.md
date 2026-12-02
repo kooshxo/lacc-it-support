@@ -37,13 +37,27 @@ For hosted application traffic, the intended configuration is a pooled Neon `DAT
 
 ## Authentication configuration names
 
-- `AUTH_PROVIDER` — currently defaults to `google`; `microsoft-entra-id` is opt-in.
+- `AUTH_PROVIDER` — optional. When unset, only the legacy shared Credentials sign-in is available; set `microsoft-entra-id` to enable individual Entra sign-in.
 - `AUTH_ENTRA_TENANT_ID` — single Entra tenant GUID used as the OIDC issuer.
 - `AUTH_MICROSOFT_ENTRA_ID_ID` and `AUTH_MICROSOFT_ENTRA_ID_SECRET` — Entra application credentials.
 - `DATABASE_URL` — server-only PostgreSQL connection string; users must have an active `application_users` row bound to their provider's stable subject.
 - `AUTH_SECRET` — Auth.js session encryption secret.
 
-Both providers require a matching active `application_users` row. Google uses its stable OIDC subject; Entra uses the tenant/object-ID pair. No production values are provided. A tenant administrator must verify the application registration, callback URL, allowed account type, secret lifecycle, and authorized object IDs before enabling Entra.
+Individual Google and Entra sign-ins require a matching active `application_users` row. Google uses its stable OIDC subject; Entra uses the tenant/object-ID pair. The shared Credentials account remains available for legacy ticketing and has no automation role mapping. No production values are provided. A tenant administrator must verify the application registration, callback URL, allowed account type, secret lifecycle, and authorized object IDs before enabling Entra.
+
+### Entra setup for the isolated Preview branch
+
+In Microsoft Entra admin center, register a single-tenant web application for accounts in this organizational directory only. Add this exact Web redirect URI:
+
+```text
+https://lacc-it-support-git-feature-automation-e9ba20-kooshxos-projects.vercel.app/api/auth/callback/microsoft-entra-id
+```
+
+The Auth.js provider requests `openid profile email User.Read`; `User.Read` is delegated Microsoft Graph access used by the provider's profile-photo lookup. No Graph application permissions, group claims, or role claims are used for application authorization. The app checks the tenant ID and object ID against `application_users` on each protected request.
+
+For this Preview branch only, configure `AUTH_PROVIDER=microsoft-entra-id`, `AUTH_ENTRA_TENANT_ID`, `AUTH_MICROSOFT_ENTRA_ID_ID`, `AUTH_MICROSOFT_ENTRA_ID_SECRET`, and a unique `AUTH_SECRET`. Store the client secret and session secret as sensitive Vercel Preview variables scoped to Git branch `feature/automation-integration`. Do not copy Production credentials.
+
+After Entra is enabled, seed only the first verified individual identity as `SUPER_ADMIN` using `db/seed/first-super-admin.sql` against the isolated Preview database. The Super Admin can then add verified users as `TECHNICIAN` or `ADMIN` in the user-management interface. Map users by Entra tenant ID plus object ID; email is display data only. Never assign automation roles to the shared Credentials account.
 
 For Vercel Preview only, the automation database client can use the Neon integration variable `LACCPREVIEW_DATABASE_URL` when `DATABASE_URL` is unset and `VERCEL_ENV` is exactly `preview`. Production never falls back to that variable. Verify that the Neon integration points to the isolated preview project before deploying.
 
