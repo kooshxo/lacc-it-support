@@ -19,13 +19,13 @@ const statusFor = (status: string, solved: string): TicketStatus => {
   return String(solved).toLowerCase() === "true" || String(solved).toLowerCase() === "yes" ? "RESOLVED" : "NEW";
 };
 
-type Columns = Record<string, number>;
+type Columns = Record<string, number | undefined>;
 function columns(headers: unknown[]): Columns {
   const normalized = headers.map((h) => String(h ?? "").trim().toLowerCase());
   const find = (test: (value: string) => boolean, required = true) => {
     const index = normalized.findIndex(test);
     if (required && index < 0) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
-    return index;
+    return index < 0 ? undefined : index;
   };
   return {
     timestamp: find((v) => v.startsWith("timestamp")), email: find((v) => v.includes("lacc work email")),
@@ -33,7 +33,7 @@ function columns(headers: unknown[]): Columns {
     extension: find((v) => v.startsWith("extension"), false), category: find((v) => v.startsWith("what do you need")),
     problem: find((v) => v.startsWith("describe your problem"), false), access: find((v) => v.startsWith("describe the badge"), false),
     site: find((v) => v.startsWith("site / building"), false), name: find((v) => v.startsWith("requester full name"), false),
-    resolved: find((v) => v.startsWith("resolved"), false), staff: find((v) => v.startsWith("staff resolved"), false),
+    resolved: find((v) => v === "resolved" || v === "resolved?" || v === "resolved ?", false), staff: find((v) => v.startsWith("staff resolved"), false),
     ticketId: find((v) => v === "ticket id", false), status: find((v) => v === "status", false),
     resolvedAt: find((v) => v === "resolved at", false), resolvedAtIso: find((v) => v === "resolved at iso", false), resolution: find((v) => v === "resolution details", false), updatedAt: find((v) => v === "last updated at", false),
   };
@@ -127,15 +127,27 @@ export class GoogleSheetTicketRepository implements TicketRepository {
     const staff = input.completedBy?.trim() ?? ticket.completedBy ?? "";
     const table = await readGoogleSheetIntakeTable();
     const c = columns(table.headers);
-    const updates: Array<[string, string]> = [[columnLetter(c.status), nextStatus], [columnLetter(c.updatedAt), now]];
+    if (c.status === undefined && c.resolved === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
+    if (nextStatus === "IN_PROGRESS" && c.status === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
+    if (nextStatus === "RESOLVED" && c.staff === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
+    const updates: Array<[string, string]> = [];
+    const addUpdate = (index: number | undefined, value: string) => {
+      if (index !== undefined) updates.push([columnLetter(index), value]);
+    };
+    addUpdate(c.status, nextStatus);
+    addUpdate(c.updatedAt, now);
     if (nextStatus === "RESOLVED") {
-      updates.push([columnLetter(c.resolved), "TRUE"], [columnLetter(c.staff), staff], [columnLetter(c.resolvedAt), now]);
-      if (c.resolvedAtIso !== undefined) updates.push([columnLetter(c.resolvedAtIso), now]);
+      addUpdate(c.resolved, "TRUE");
+      addUpdate(c.staff, staff);
+      addUpdate(c.resolvedAt, now);
+      addUpdate(c.resolvedAtIso, now);
     } else {
-      updates.push([columnLetter(c.resolved), "FALSE"], [columnLetter(c.resolvedAt), ""]);
-      if (input.completedBy !== undefined) updates.push([columnLetter(c.staff), staff]);
+      addUpdate(c.resolved, "FALSE");
+      addUpdate(c.resolvedAt, "");
+      addUpdate(c.resolvedAtIso, "");
+      if (input.completedBy !== undefined) addUpdate(c.staff, staff);
     }
-    if (input.resolutionNotes !== undefined) updates.push([columnLetter(c.resolution), input.resolutionNotes]);
+    if (input.resolutionNotes !== undefined) addUpdate(c.resolution, input.resolutionNotes);
     await updateGoogleSheetIntakeRow(ticket.sourceRow, updates, { timestamp: ticket.createdAt, email: ticket.requesterEmail, ticketId: ticket.ticketUid.startsWith("google-row-") ? undefined : ticket.ticketUid, version: ticket.version });
     return { ...ticket, status: nextStatus, completedBy: staff, resolutionNotes: input.resolutionNotes ?? ticket.resolutionNotes, updatedAt: now, resolvedAt: nextStatus === "RESOLVED" ? now : "", version: ticketMetadataVersion(ticket.sourceRow, [now, nextStatus, nextStatus === "RESOLVED" ? now : "", input.resolutionNotes ?? ticket.resolutionNotes ?? "", staff, nextStatus === "RESOLVED" ? "TRUE" : "FALSE"]) };
   }

@@ -53,8 +53,38 @@ describe("Google Sheets ticket adapter", () => {
     expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "IN_PROGRESS"]]), expect.any(Object));
     await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-2", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!);
     expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "RESOLVED"], ["Q", "Duane"], ["U", "Fixed"]]), expect.any(Object));
+    expect((updateRow.mock.calls[1][1] as Array<[string, string]>).every(([column]) => column.length > 0)).toBe(true);
     await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-3", status: "NEW" }, actor!);
     expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "NEW"], ["P", "FALSE"], ["T", ""]]), expect.any(Object));
+  });
+
+  it("omits absent optional columns instead of building invalid write ranges", async () => {
+    const legacyHeaders = headers.filter((header) => !["Resolution Details", "Last Updated At"].includes(header));
+    const values = row("11/7/2026 10:00:00", { 17: "ticket-legacy" });
+    readTable.mockResolvedValue({ headers: legacyHeaders, rows: [values.filter((_, index) => legacyHeaders.includes(headers[index]))] });
+    const repo = new GoogleSheetTicketRepository();
+    const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
+    const ticket = (await repo.listTickets())[0];
+
+    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-legacy", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!);
+
+    const updates = updateRow.mock.calls[0][1] as Array<[string, string]>;
+    expect(updates).toEqual(expect.arrayContaining([["S", "RESOLVED"], ["P", "TRUE"], ["Q", "Duane"], ["T", expect.any(String)]]));
+    expect(updates.some(([column]) => column.length === 0)).toBe(false);
+    expect(updates.some(([column]) => column === "U" || column === "V")).toBe(false);
+  });
+
+  it("rejects resolution when no status column can persist the state", async () => {
+    const incompleteHeaders = headers.filter((header) => !["Resolved ?", "Status"].includes(header));
+    const values = row("11/7/2026 10:00:00");
+    readTable.mockResolvedValue({ headers: incompleteHeaders, rows: [values.filter((_, index) => incompleteHeaders.includes(headers[index]))] });
+    const repo = new GoogleSheetTicketRepository();
+    const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
+    const ticket = (await repo.listTickets())[0];
+
+    await expect(repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-no-state", status: "RESOLVED", completedBy: "Duane" }, actor!))
+      .rejects.toThrow("The TICKETS sheet is missing a required header.");
+    expect(updateRow).not.toHaveBeenCalled();
   });
 
   it("rejects stale versions before writing", async () => {
