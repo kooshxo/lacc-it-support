@@ -15,7 +15,32 @@ const required = (name: string) => {
 const sheetName = () => process.env.GOOGLE_SHEETS_TAB_NAME ?? "your-sheet-tab";
 const spreadsheetId = () => required("GOOGLE_SHEETS_SPREADSHEET_ID");
 const historicalSpreadsheetId = "1pDvb5W1FajPdE4paro-AzJDfr9mI2lCgNad8GXH34EM";
+const safeApiStatuses = new Set([
+  "ALREADY_EXISTS", "CANCELLED", "DEADLINE_EXCEEDED", "FAILED_PRECONDITION", "INTERNAL", "INVALID_ARGUMENT",
+  "NOT_FOUND", "OUT_OF_RANGE", "PERMISSION_DENIED", "RESOURCE_EXHAUSTED", "UNAUTHENTICATED", "UNAVAILABLE", "UNKNOWN",
+]);
+const safeApiReasons = new Set([
+  "accessNotConfigured", "authError", "backendError", "badRequest", "forbidden", "insufficientPermissions",
+  "quotaExceeded", "rateLimitExceeded", "userRateLimitExceeded",
+]);
 const columnLetter = (index: number) => { let n = index + 1, result = ""; while (n > 0) { const r = (n - 1) % 26; result = String.fromCharCode(65 + r) + result; n = Math.floor((n - 1) / 26); } return result; };
+
+function safeGoogleApiErrorFields(payload: unknown): Record<string, string> {
+  if (!payload || typeof payload !== "object" || !("error" in payload)) return {};
+  const error = (payload as { error?: unknown }).error;
+  if (!error || typeof error !== "object") return {};
+  const apiError = error as { status?: unknown; errors?: unknown };
+  const fields: Record<string, string> = {};
+  if (typeof apiError.status === "string" && safeApiStatuses.has(apiError.status)) fields.apiStatus = apiError.status;
+  if (Array.isArray(apiError.errors)) {
+    const reason = apiError.errors
+      .map((item) => item && typeof item === "object" && "reason" in item ? (item as { reason?: unknown }).reason : undefined)
+      .find((item): item is string => typeof item === "string" && safeApiReasons.has(item));
+    if (reason) fields.apiReason = reason;
+  }
+  return fields;
+}
+
 function assertWritableSpreadsheet() {
   try { assertSafeSpreadsheetConfiguration(); }
   catch (error) { throw new WorkbookUnavailableError(error instanceof Error ? error.message : "Unsafe Google Sheets configuration."); }
@@ -50,7 +75,12 @@ async function request(path: string, init: RequestInit = {}) {
   }
   if (!response.ok) {
     const operation = init.method === "POST" ? "write" : "read";
-    console.error("google_sheets_api_request_failed", { operation, httpStatus: response.status });
+    const payload = await response.json().catch(() => undefined);
+    console.error("google_sheets_api_request_failed", {
+      operation,
+      httpStatus: response.status,
+      ...safeGoogleApiErrorFields(payload),
+    });
     throw new WorkbookUnavailableError("Google Sheets could not complete the ticket request. Contact IT support.");
   }
   return response;
