@@ -19,7 +19,7 @@
 
 ## Current limitations
 
-- The Entra provider is opt-in; Google remains the default. Production tenant/app configuration and role assignments are not verified.
+- Individual OAuth is disabled when `AUTH_PROVIDER` is unset; shared Credentials sign-in remains available for legacy ticketing only. Entra and Google provider configuration and role assignments are not verified in hosted environments.
 - The worker broker and .NET outbound polling client are implemented locally, but no hosted database, worker token, network path, or production deployment is configured. The .NET host refuses production operation while only the fake gateway is registered.
 - Ticket data still lives in the existing spreadsheet repositories. Their cross-instance concurrency and operational recovery limits remain.
 - No bulk application-user import has been run. The Super Admin interface can add users only for the currently selected provider using a stable provider identifier.

@@ -4,7 +4,7 @@
 
 The portal is a Next.js App Router application. Ticket reads and writes still use the existing Google Sheets or Microsoft Graph Excel repositories selected by `DATA_BACKEND`; ticket records have not moved to Neon. Authentication and authorization run on the server through Auth.js and active application-user records.
 
-The optional Entra sign-in path uses a tenant-specific issuer and resolves users by the immutable tenant/object ID pair in the `application_users` table. Google remains the default provider and resolves users by the stable OpenID Connect subject in the same table. Email is display/contact data and is never used as the authorization key.
+When enabled through `AUTH_PROVIDER`, Entra sign-in uses a tenant-specific issuer and resolves users by the immutable tenant/object ID pair in the `application_users` table. Google sign-in resolves users by the stable OpenID Connect subject in the same table. When `AUTH_PROVIDER` is unset, only the legacy shared Credentials sign-in is available, and it has no automation role mapping. Email is display/contact data and is never used as the authorization key.
 
 ## Automation database foundation
 
