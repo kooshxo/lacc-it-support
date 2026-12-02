@@ -113,3 +113,21 @@ test("existing New Hire Setup reuses employee details and shows simulated operat
   await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText("SIMULATION ONLY");
   await Promise.all([admin.close(), superAdmin.close()]);
 });
+
+test("a Super Admin cannot decide their own request from the approval console", async ({ browser }) => {
+  const superAdmin = await browser.newPage();
+  await superAdmin.goto("http://localhost:3113/automation");
+  await superAdmin.getByLabel("Given name", { exact: true }).fill("Self");
+  await superAdmin.getByLabel("Surname", { exact: true }).fill("Approval Check");
+  await superAdmin.getByLabel("Account name", { exact: true }).fill("self-approval-check");
+  await superAdmin.getByLabel("User principal name", { exact: true }).fill("self-approval-check@example.invalid");
+  await superAdmin.getByRole("button", { name: "Submit request", exact: true }).click();
+  await expect(superAdmin.getByRole("status")).toContainText("PENDING_APPROVAL");
+  await superAdmin.reload();
+
+  const ownRequest = superAdmin.locator("article").filter({ hasText: "self-approval-check@example.invalid" });
+  await expect(ownRequest.getByRole("button", { name: "Approve onboarding" })).toBeDisabled();
+  await expect(ownRequest.getByRole("button", { name: "Reject" })).toBeDisabled();
+  await expect(ownRequest).toContainText("A different Super Admin must decide this request.");
+  await superAdmin.close();
+});

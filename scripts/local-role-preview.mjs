@@ -14,6 +14,7 @@ const pgBin = process.env.PG_BINDIR ?? (process.platform === "darwin" ? "/opt/ho
 const pg = (name) => path.join(pgBin, name);
 const workerRoot = process.env.LACC_WORKER_ROOT ?? path.resolve(root, "../LACC.Exchange.Automation");
 const roles = ["TECHNICIAN", "ADMIN", "SUPER_ADMIN"];
+const workerApiPort = Number(process.env.LOCAL_FIXTURE_WORKER_PORT ?? 5080);
 const children = [];
 const baseEnvironment = {
   LC_ALL: "C",
@@ -114,7 +115,9 @@ try {
     throw new Error(
       "Run the fixture preview in a clean worktree without environment files; Next.js would otherwise load them.",
     );
-  for (const port of [3111, 3112, 3113, 5080]) {
+  if (!Number.isInteger(workerApiPort) || workerApiPort < 1024 || [3111, 3112, 3113].includes(workerApiPort))
+    throw new Error("LOCAL_FIXTURE_WORKER_PORT must be an available unprivileged port separate from the role ports.");
+  for (const port of [3111, 3112, 3113, workerApiPort]) {
     const { createServer } = await import("node:net");
     const server = createServer();
     await new Promise((resolve, reject) => {
@@ -211,7 +214,7 @@ try {
     DOTNET_CLI_HOME: path.join(directory, "worker-home"),
     ASPNETCORE_ENVIRONMENT: "Development",
     DOTNET_ENVIRONMENT: "Development",
-    ASPNETCORE_URLS: "http://127.0.0.1:5080",
+    Worker__ApiPort: String(workerApiPort),
     AUTOMATION_BROKER_URL: "http://127.0.0.1:3111/",
     AUTOMATION_WORKER_TOKEN: workerToken,
     Exchange__Adapter: "Fake",

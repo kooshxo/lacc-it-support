@@ -12,6 +12,7 @@ type PendingJob = {
   jobType: string;
   status: string;
   payload: unknown;
+  requesterId: string;
   requesterEmail: string;
   requesterDisplayName: string;
   createdAt: string;
@@ -188,53 +189,65 @@ export function AutomationConsole({ currentUserId }: { currentUserId: string }) 
           {jobs.length === 0 ? (
             <p className="text-sm text-muted-foreground">No jobs are waiting for approval.</p>
           ) : (
-            jobs.map((job) => (
-              <article key={job.id} className="rounded-lg border p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h3 className="font-medium">{job.jobType.replaceAll("_", " ")}</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Requested by {job.requesterDisplayName} ({job.requesterEmail}) ·{" "}
-                      {new Date(job.createdAt).toLocaleString()}
+            jobs.map((job) => {
+              const isRequester = job.requesterId === currentUserId;
+              return (
+                <article key={job.id} className="rounded-lg border p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h3 className="font-medium">{job.jobType.replaceAll("_", " ")}</h3>
+                      <p className="text-sm text-muted-foreground">
+                        Requested by {job.requesterDisplayName} ({job.requesterEmail}) ·{" "}
+                        {new Date(job.createdAt).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        disabled={busy !== null || isRequester || !isSupportedAutomationJobType(job.jobType)}
+                        onClick={() => void decide(job.id, "APPROVED")}
+                      >
+                        {isSimulatedAutomationJobType(job.jobType)
+                          ? "Approve simulation"
+                          : job.jobType === "EMPLOYEE_ONBOARDING"
+                            ? "Approve onboarding"
+                            : isSupportedAutomationJobType(job.jobType)
+                              ? "Approve and queue"
+                              : "Worker unavailable"}
+                      </Button>
+                      <Button
+                        variant="outline"
+                        disabled={busy !== null || isRequester}
+                        onClick={() => void decide(job.id, "REJECTED")}
+                      >
+                        Reject
+                      </Button>
+                    </div>
+                  </div>
+                  {isRequester && (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      A different Super Admin must decide this request.
                     </p>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      disabled={busy !== null || !isSupportedAutomationJobType(job.jobType)}
-                      onClick={() => void decide(job.id, "APPROVED")}
-                    >
-                      {isSimulatedAutomationJobType(job.jobType)
-                        ? "Approve simulation"
-                        : job.jobType === "EMPLOYEE_ONBOARDING"
-                          ? "Approve onboarding"
-                          : isSupportedAutomationJobType(job.jobType)
-                            ? "Approve and queue"
-                            : "Worker unavailable"}
-                    </Button>
-                    <Button variant="outline" disabled={busy !== null} onClick={() => void decide(job.id, "REJECTED")}>
-                      Reject
-                    </Button>
-                  </div>
-                </div>
-                {isSimulatedAutomationJobType(job.jobType) ? (
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    Simulation only. No directory, ID Flow database, or printer changes will occur.
-                  </p>
-                ) : job.jobType === "EMPLOYEE_ONBOARDING" ? (
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    The AD and ID Flow steps are simulation-only. They will not change a directory, ID Flow database, or
-                    printer; the mailbox step uses the worker&apos;s configured adapter.
-                  </p>
-                ) : !isSupportedAutomationJobType(job.jobType) ? (
-                  <p className="mt-3 text-sm text-muted-foreground">
-                    No worker supports this operation yet. Approval is disabled; reject the request to close it.
-                  </p>
-                ) : null}
-                <pre className="mt-3 overflow-auto rounded bg-muted p-3 text-xs">
-                  {JSON.stringify(job.payload, null, 2)}
-                </pre>
-              </article>
-            ))
+                  )}
+                  {isSimulatedAutomationJobType(job.jobType) ? (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      Simulation only. No directory, ID Flow database, or printer changes will occur.
+                    </p>
+                  ) : job.jobType === "EMPLOYEE_ONBOARDING" ? (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      The AD and ID Flow steps are simulation-only. They will not change a directory, ID Flow database,
+                      or printer; the mailbox step uses the worker&apos;s configured adapter.
+                    </p>
+                  ) : !isSupportedAutomationJobType(job.jobType) ? (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      No worker supports this operation yet. Approval is disabled; reject the request to close it.
+                    </p>
+                  ) : null}
+                  <pre className="mt-3 overflow-auto rounded bg-muted p-3 text-xs">
+                    {JSON.stringify(job.payload, null, 2)}
+                  </pre>
+                </article>
+              );
+            })
           )}
         </CardContent>
       </Card>
