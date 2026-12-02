@@ -35,7 +35,16 @@ describePg("SQL ticket management persistence", () => {
       CREATE TABLE IF NOT EXISTS lacc_messages(uid text PRIMARY KEY,ticket_uid text NOT NULL REFERENCES lacc_tickets(uid),operation_uid text NOT NULL UNIQUE,data jsonb NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
       CREATE TABLE IF NOT EXISTS lacc_attachments(uid text PRIMARY KEY,ticket_uid text NOT NULL REFERENCES lacc_tickets(uid),filename text NOT NULL,mime_type text NOT NULL,size integer NOT NULL,uploaded_by text NOT NULL,uploaded_at timestamptz NOT NULL,content bytea);
       CREATE TABLE IF NOT EXISTS it_onboarding_requests(id text PRIMARY KEY,first_name text NOT NULL,last_name text NOT NULL,start_date date NOT NULL,requested_needs jsonb NOT NULL DEFAULT '[]'::jsonb,work_locations jsonb NOT NULL DEFAULT '[]'::jsonb,shared_drive_access text NOT NULL DEFAULT '',equipment_details text NOT NULL DEFAULT '',need_by_date date,main_contact_email text NOT NULL,requested_by text NOT NULL,status text NOT NULL DEFAULT 'New',created_at timestamptz NOT NULL DEFAULT now(),updated_at timestamptz NOT NULL DEFAULT now());
+      CREATE TABLE IF NOT EXISTS it_printer_directory(id text PRIMARY KEY);
       CREATE TABLE IF NOT EXISTS it_operations_audit(id text PRIMARY KEY,entity_type text NOT NULL,entity_id text NOT NULL,actor_uid text NOT NULL,action text NOT NULL,created_at timestamptz NOT NULL DEFAULT now());
+      CREATE TABLE IF NOT EXISTS lacc_ticket_imports(id text PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS lacc_ticket_source_rows(id text PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS inventory_imports(id text PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS inventory_source_records(id text PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS inventory_assets(id text PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS inventory_people(id text PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS inventory_custody(id text PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS inventory_changes(id text PRIMARY KEY);
     `);
   });
 
@@ -116,5 +125,11 @@ describePg("SQL ticket management persistence", () => {
     expect(retry).toEqual({ id: "stable-response-id", duplicate: true });
     expect((await pool!.query("SELECT count(*)::int AS n FROM it_onboarding_requests")).rows[0].n).toBe(1);
     expect((await pool!.query("SELECT count(*)::int AS n FROM it_operations_audit WHERE entity_type='onboarding'")).rows[0].n).toBe(1);
+  });
+
+  it("reports a complete SQL schema as healthy, including IT operations tables", async () => {
+    const health = await new SqlTicketRepository().healthCheck();
+
+    expect(health).toMatchObject({ status: "healthy", missingTables: [], problems: [] });
   });
 });

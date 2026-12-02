@@ -104,7 +104,7 @@ export class SqlTicketRepository implements TicketRepository {
     const started=Date.now(),checkedAt=new Date().toISOString();
     try{
       const [tables,privileges]=await Promise.all([
-        database().query<{table_name:string}>("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND (table_name LIKE 'lacc_%' OR table_name LIKE 'inventory_%')"),
+        database().query<{table_name:string}>("SELECT table_name FROM information_schema.tables WHERE table_schema='public' AND (table_name LIKE 'lacc_%' OR table_name LIKE 'inventory_%' OR table_name LIKE 'it_%')"),
         database().query<{can_read:boolean;can_write:boolean;can_attachments:boolean;can_inventory:boolean;can_it_ops:boolean}>(`SELECT
           has_table_privilege(current_user,'lacc_tickets','SELECT') AS can_read,
           has_table_privilege(current_user,'lacc_tickets','INSERT') AND has_table_privilege(current_user,'lacc_tickets','UPDATE')
