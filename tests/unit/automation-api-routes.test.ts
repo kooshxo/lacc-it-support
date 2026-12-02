@@ -9,10 +9,12 @@ vi.mock("@/lib/automation-jobs", () => ({
 }));
 vi.mock("@/lib/automation-worker", () => ({
   authenticateAutomationWorker: vi.fn(),
+  claimNextAutomationJob: vi.fn(),
   completeAutomationJobStep: vi.fn(),
   renewAutomationJobLease: vi.fn(),
 }));
 
+import { POST as claimJob } from "@/app/api/automation/worker/claim/route";
 import { POST as submitJob } from "@/app/api/automation/jobs/route";
 import { POST as decideJob } from "@/app/api/automation/jobs/[jobId]/decision/route";
 import { POST as renewJobLease } from "@/app/api/automation/worker/jobs/[jobId]/renew/route";
@@ -154,6 +156,34 @@ describe("automation API request boundaries", () => {
       "ad-account",
       expect.objectContaining({ outcome: "SUCCEEDED" }),
     );
+  });
+
+  it("logs only the safe database error code when worker claims fail", async () => {
+    const databaseError = Object.assign(new Error("password must not appear in logs"), { code: "28P01" });
+    vi.mocked(authenticateAutomationWorker).mockRejectedValueOnce(databaseError);
+    const logError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+
+    try {
+      const response = await claimJob(
+        new Request("https://app.example.test/api/automation/worker/claim", {
+          method: "POST",
+          headers: {
+            Authorization: "Bearer synthetic-worker-token-value",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ capabilities: ["EMPLOYEE_ONBOARDING"] }),
+        }),
+      );
+
+      expect(response.status).toBe(503);
+      expect(logError).toHaveBeenCalledWith("Automation worker claim failed.", {
+        errorName: "Error",
+        errorCode: "28P01",
+      });
+      expect(JSON.stringify(logError.mock.calls)).not.toContain("password must not appear in logs");
+    } finally {
+      logError.mockRestore();
+    }
   });
 
   it("rejects oversized submission bodies when Content-Length is absent", async () => {

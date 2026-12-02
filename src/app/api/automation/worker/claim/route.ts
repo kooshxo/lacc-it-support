@@ -40,7 +40,17 @@ export async function POST(request: Request) {
     return job
       ? Response.json(job, { headers: { "Cache-Control": "no-store" } })
       : new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });
-  } catch {
+  } catch (error) {
+    const errorName = error instanceof Error && /^[A-Za-z0-9_]{1,40}$/.test(error.name) ? error.name : "Error";
+    const errorCode =
+      error &&
+      typeof error === "object" &&
+      "code" in error &&
+      typeof error.code === "string" &&
+      /^[A-Za-z0-9_]{1,32}$/.test(error.code)
+        ? error.code
+        : "UNKNOWN";
+    console.error("Automation worker claim failed.", { errorName, errorCode });
     return Response.json({ error: "The worker broker is unavailable." }, { status: 503 });
   }
 }
