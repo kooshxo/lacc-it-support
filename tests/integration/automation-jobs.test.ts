@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   decideAutomationJob,
   getAutomationJobStatus,
@@ -290,7 +290,7 @@ describe("automation job submission", () => {
     });
   });
 
-  it("reports onboarding with a mailbox step as worker-defined until the Exchange result is known", async () => {
+  it("keeps simulation mode pinned regardless of worker outcome text", async () => {
     const request = automationJobRequestSchema.parse({
       jobType: "EMPLOYEE_ONBOARDING",
       parameters: {
@@ -313,10 +313,10 @@ describe("automation job submission", () => {
     if (submission.kind !== "created") throw new Error("Expected a new job.");
 
     await expect(getAutomationJobStatus(admin, submission.job.id)).resolves.toMatchObject({
-      executionMode: "WORKER_DEFINED",
+      executionMode: "SIMULATION_ONLY",
     });
     await expect(decideAutomationJob(superAdmin, submission.job.id, "APPROVED")).resolves.toMatchObject({
-      job: { executionMode: "WORKER_DEFINED" },
+      job: { executionMode: "SIMULATION_ONLY" },
     });
 
     await getPool().query(
@@ -324,7 +324,7 @@ describe("automation job submission", () => {
       [submission.job.id, { summary: "Mailbox enabled successfully." }],
     );
     await expect(getAutomationJobStatus(admin, submission.job.id)).resolves.toMatchObject({
-      executionMode: "MIXED_SIMULATED",
+      executionMode: "SIMULATION_ONLY",
     });
 
     await getPool().query(
@@ -334,6 +334,25 @@ describe("automation job submission", () => {
     await expect(getAutomationJobStatus(admin, submission.job.id)).resolves.toMatchObject({
       executionMode: "SIMULATION_ONLY",
     });
+  });
+
+  it("pins WindowsLab execution at submission and never relabels existing simulation requests", async () => {
+    vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
+    try {
+      const request = automationJobRequestSchema.parse({
+        jobType: "EXCHANGE_MAILBOX_ENABLE",
+        parameters: { userPrincipalName: "lab@example.test" },
+      });
+      const submitted = await submitAutomationJob(admin, request, randomUUID());
+      if (submitted.kind !== "created") throw new Error("Expected a new job.");
+      expect(submitted.job.executionMode).toBe("WINDOWS_LAB");
+      vi.stubEnv("AUTOMATION_EXECUTION_MODE", "Simulation");
+      await expect(getAutomationJobStatus(admin, submitted.job.id)).resolves.toMatchObject({
+        executionMode: "WINDOWS_LAB",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it("rejects self-approval, rejection after a decision, and missing jobs", async () => {

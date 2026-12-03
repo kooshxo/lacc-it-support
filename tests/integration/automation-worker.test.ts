@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   authenticateAutomationWorker,
   claimNextAutomationJob,
@@ -76,6 +76,48 @@ describe("automation worker broker", () => {
         createHash("sha256").update(onboardingToken).digest("hex"),
       ],
     );
+  });
+
+  it("separates simulated traffic from approved WindowsLab jobs and workers", async () => {
+    const simulationJobId = await submitApprovedMailboxJob();
+    const liveId = `lab-${randomUUID()}`;
+    const token = `lab-token-${randomUUID()}-${randomUUID()}`;
+    await getPool().query(
+      "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1,$2,ARRAY['EXCHANGE_MAILBOX_ENABLE'],'WindowsLab')",
+      [liveId, createHash("sha256").update(token).digest("hex")],
+    );
+    const live = await authenticateAutomationWorker(token);
+    expect(live).toMatchObject({ executionMode: "WindowsLab" });
+    vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
+    try {
+      await expect(claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab")).resolves.toBeNull();
+      const liveJobId = await submitApprovedMailboxJob();
+      await expect(
+        getPool().query("UPDATE automation_jobs SET execution_mode='Simulation' WHERE id=$1", [liveJobId]),
+      ).rejects.toThrow("execution mode is immutable");
+      const simulatedWorker = await authenticateAutomationWorker(exchangeToken);
+      await expect(claimNextAutomationJob(simulatedWorker!)).resolves.toBeNull();
+      vi.stubEnv("VERCEL_ENV", "production");
+      await expect(claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab")).resolves.toBeNull();
+      vi.stubEnv("VERCEL_ENV", undefined);
+      const claim = await claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab");
+      expect(claim).toMatchObject({ jobId: liveJobId, executionMode: "WindowsLab" });
+      expect(claim?.jobId).not.toBe(simulationJobId);
+      await completeAutomationJob(live!, claim!.jobId, claim!.leaseToken, {
+        outcome: "SUCCEEDED",
+        summary: "Synthetic lab adapter confirmation.",
+      });
+      await expect(getAutomationJobStatus(requester, liveJobId)).resolves.toMatchObject({
+        executionMode: "WINDOWS_LAB",
+        status: "COMPLETED",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+      const simulatedWorker = await authenticateAutomationWorker(exchangeToken);
+      const pending = await claimNextAutomationJob(simulatedWorker!);
+      expect(pending?.jobId).toBe(simulationJobId);
+      await completeAutomationJob(simulatedWorker!, pending!.jobId, pending!.leaseToken, { outcome: "SUCCEEDED" });
+    }
   });
 
   it("authenticates workers, routes by capability, and completes a leased job", async () => {
@@ -384,7 +426,7 @@ describe("automation worker broker", () => {
     expect(completedSteps.rows[2].outcome.cardholderId).toBe(42);
     await expect(getAutomationJobStatus(requester, submission.job.id)).resolves.toMatchObject({
       status: "COMPLETED",
-      executionMode: "MIXED_SIMULATED",
+      executionMode: "SIMULATION_ONLY",
     });
   });
 

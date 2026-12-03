@@ -32,6 +32,7 @@ export default async function AutomationPage({
         </p>
       )}
       <AutomationRequest
+        windowsLab={process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab"}
         maySubmit={canSubmitProvisioningJobs(employee)}
         sourceRequest={
           source && reusedEmployee

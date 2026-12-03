@@ -160,6 +160,7 @@ try {
   }
   await pool.query(await readFile(path.join(root, "db/migrations/0001_automation.sql"), "utf8"));
   await pool.query(await readFile(path.join(root, "db/migrations/0002_onboarding_automation_link.sql"), "utf8"));
+  await pool.query(await readFile(path.join(root, "db/migrations/0003_execution_mode.sql"), "utf8"));
   await pool.query(
     "INSERT INTO it_onboarding_requests (id,first_name,last_name,start_date,requested_needs,work_locations,shared_drive_access,equipment_details,main_contact_email,requested_by) VALUES ($1,'Synthetic','Hire',CURRENT_DATE,$2,$3,'','', 'synthetic.hire@example.invalid','fixture')",
     ["9ea55e90-2ae2-4a4d-b92d-f087fab4e675", JSON.stringify(["Email account"]), JSON.stringify(["Main Office"])],

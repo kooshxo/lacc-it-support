@@ -6,11 +6,13 @@ import { getPool } from "./postgres";
 export interface AutomationWorker {
   workerId: string;
   capabilities: string[];
+  executionMode?: "Simulation" | "WindowsLab";
 }
 
 export interface ClaimedAutomationJob {
   jobId: string;
   jobType: string;
+  executionMode: "Simulation" | "WindowsLab";
   payload: Record<string, unknown>;
   requesterId: string;
   approverId: string;
@@ -54,7 +56,7 @@ export async function authenticateAutomationWorker(token: string | null): Promis
   if (!token || token.length < 32 || token.length > 512) return null;
   const tokenHash = createHash("sha256").update(token, "utf8").digest("hex");
   const result = await getPool().query<AutomationWorker>(
-    'SELECT worker_id AS "workerId", capabilities FROM automation_workers WHERE token_sha256 = $1 AND active = true',
+    'SELECT worker_id AS "workerId", capabilities, execution_mode AS "executionMode" FROM automation_workers WHERE token_sha256 = $1 AND active = true',
     [tokenHash],
   );
   return result.rows[0] ?? null;
@@ -63,14 +65,25 @@ export async function authenticateAutomationWorker(token: string | null): Promis
 export async function claimNextAutomationJob(
   worker: AutomationWorker,
   requestedCapabilities: string[] = worker.capabilities,
+  requestedExecutionMode = "Simulation",
 ): Promise<ClaimedAutomationJob | null> {
+  if (requestedExecutionMode === "WindowsLab" && process.env.VERCEL_ENV === "production") return null;
   const client = await getPool().connect();
   try {
     await client.query("BEGIN");
-    const activeWorker = await client.query<{ capabilities: string[] }>(
-      "SELECT capabilities FROM automation_workers WHERE worker_id = $1 AND active = true FOR SHARE",
+    const activeWorker = await client.query<{ capabilities: string[]; execution_mode: string }>(
+      "SELECT capabilities, execution_mode FROM automation_workers WHERE worker_id = $1 AND active = true FOR SHARE",
       [worker.workerId],
     );
+    const executionMode = activeWorker.rows[0]?.execution_mode;
+    if (
+      executionMode !== requestedExecutionMode ||
+      executionMode !== (process.env.AUTOMATION_EXECUTION_MODE ?? "Simulation") ||
+      (executionMode === "WindowsLab" && process.env.VERCEL_ENV === "production")
+    ) {
+      await client.query("ROLLBACK");
+      return null;
+    }
     const capabilities = activeWorker.rows[0]?.capabilities?.filter(
       (capability) => requestedCapabilities.includes(capability) && isSupportedAutomationJobType(capability),
     );
@@ -119,8 +132,8 @@ export async function claimNextAutomationJob(
     }
 
     const selected = await client.query<{ id: string }>(
-      "SELECT id FROM automation_jobs WHERE status = 'QUEUED' AND available_at <= now() AND job_type = ANY($1::text[]) AND (job_type <> 'EMPLOYEE_ONBOARDING' OR ('AD_ACCOUNT_CREATE' = ANY($1::text[]) AND (NOT COALESCE((payload->>'createMailbox')::boolean, false) OR 'EXCHANGE_MAILBOX_ENABLE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createCardholder')::boolean, false) OR 'IDFLOW_CARDHOLDER_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'printBadge')::boolean, false) OR 'IDFLOW_BADGE_PRINT' = ANY($1::text[])))) ORDER BY available_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1",
-      [capabilities],
+      "SELECT id FROM automation_jobs WHERE execution_mode = $2 AND status = 'QUEUED' AND available_at <= now() AND job_type = ANY($1::text[]) AND (job_type <> 'EMPLOYEE_ONBOARDING' OR ('AD_ACCOUNT_CREATE' = ANY($1::text[]) AND (NOT COALESCE((payload->>'createMailbox')::boolean, false) OR 'EXCHANGE_MAILBOX_ENABLE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createCardholder')::boolean, false) OR 'IDFLOW_CARDHOLDER_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'printBadge')::boolean, false) OR 'IDFLOW_BADGE_PRINT' = ANY($1::text[])))) ORDER BY available_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+      [capabilities, executionMode],
     );
     const jobId = selected.rows[0]?.id;
     if (!jobId) {
@@ -167,7 +180,7 @@ export async function claimNextAutomationJob(
     }
     await client.query(
       "INSERT INTO automation_audit_events (job_id, event_type, details) VALUES ($1, 'JOB_CLAIMED', $2)",
-      [job.id, { workerId: worker.workerId, attemptCount: job.attempt_count }],
+      [job.id, { workerId: worker.workerId, attemptCount: job.attempt_count, executionMode }],
     );
     const steps = await client.query<{
       step_key: string;
@@ -183,6 +196,7 @@ export async function claimNextAutomationJob(
     return {
       jobId: job.id,
       jobType: job.job_type,
+      executionMode: executionMode as "Simulation" | "WindowsLab",
       payload: job.payload,
       requesterId: job.requester_id,
       approverId: approval.rows[0].approver_id,

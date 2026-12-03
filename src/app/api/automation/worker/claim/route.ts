@@ -7,6 +7,7 @@ export const dynamic = "force-dynamic";
 
 const claimSchema = z
   .object({
+    executionMode: z.enum(["Simulation", "WindowsLab"]).default("Simulation"),
     capabilities: z
       .array(
         z.enum([
@@ -36,7 +37,21 @@ export async function POST(request: Request) {
       return Response.json({ error: "The request body must be valid JSON." }, { status: 400 });
     const parsed = claimSchema.safeParse(body.value);
     if (!parsed.success) return Response.json({ error: "The worker capabilities are invalid." }, { status: 400 });
-    const job = await claimNextAutomationJob(worker, parsed.data.capabilities);
+    const configuredMode = process.env.AUTOMATION_EXECUTION_MODE ?? "Simulation";
+    if (
+      (worker.executionMode ?? "Simulation") !== parsed.data.executionMode ||
+      parsed.data.executionMode !== configuredMode ||
+      (configuredMode === "WindowsLab" && process.env.VERCEL_ENV === "production") ||
+      !worker.capabilities.some((capability) =>
+        parsed.data.capabilities.includes(capability as (typeof parsed.data.capabilities)[number]),
+      )
+    ) {
+      return Response.json(
+        { error: "Worker registration, capabilities, and execution mode do not match this portal." },
+        { status: 409 },
+      );
+    }
+    const job = await claimNextAutomationJob(worker, parsed.data.capabilities, parsed.data.executionMode);
     return job
       ? Response.json(job, { headers: { "Cache-Control": "no-store" } })
       : new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });

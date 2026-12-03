@@ -51,7 +51,7 @@ describe("automation API request boundaries", () => {
         status: "PENDING_APPROVAL",
         attemptCount: 0,
         createdAt: new Date().toISOString(),
-        executionMode: "WORKER_DEFINED",
+        executionMode: "SIMULATION_ONLY",
       },
     });
     vi.mocked(decideAutomationJob).mockResolvedValue({
@@ -62,7 +62,7 @@ describe("automation API request boundaries", () => {
         status: "QUEUED",
         attemptCount: 0,
         createdAt: new Date().toISOString(),
-        executionMode: "WORKER_DEFINED",
+        executionMode: "SIMULATION_ONLY",
       },
     });
     vi.mocked(authenticateAutomationWorker).mockResolvedValue({
@@ -156,6 +156,22 @@ describe("automation API request boundaries", () => {
       "ad-account",
       expect.objectContaining({ outcome: "SUCCEEDED" }),
     );
+  });
+
+  it("rejects a worker mode mismatch instead of reporting an empty healthy poll", async () => {
+    vi.mocked(authenticateAutomationWorker).mockResolvedValueOnce({
+      workerId: "lab-worker",
+      capabilities: ["EXCHANGE_MAILBOX_ENABLE"],
+      executionMode: "WindowsLab",
+    });
+    const response = await claimJob(
+      new Request("https://app.example.test/api/automation/worker/claim", {
+        method: "POST",
+        headers: { Authorization: "Bearer synthetic-worker-token-value", "Content-Type": "application/json" },
+        body: JSON.stringify({ capabilities: ["EXCHANGE_MAILBOX_ENABLE"], executionMode: "Simulation" }),
+      }),
+    );
+    expect(response.status).toBe(409);
   });
 
   it("logs only the safe database error code when worker claims fail", async () => {

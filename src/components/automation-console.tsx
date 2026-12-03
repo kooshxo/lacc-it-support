@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { isSimulatedAutomationJobType, isSupportedAutomationJobType } from "@/lib/automation-capabilities";
+import { isSupportedAutomationJobType } from "@/lib/automation-capabilities";
 
 type Role = "TECHNICIAN" | "ADMIN" | "SUPER_ADMIN";
 type PendingJob = {
@@ -12,6 +12,7 @@ type PendingJob = {
   jobType: string;
   status: string;
   payload: unknown;
+  executionMode: "SIMULATION_ONLY" | "WINDOWS_LAB";
   requesterId: string;
   requesterEmail: string;
   requesterDisplayName: string;
@@ -197,7 +198,7 @@ export function AutomationConsole({ currentUserId }: { currentUserId: string }) 
                     <div>
                       <h3 className="font-medium">{job.jobType.replaceAll("_", " ")}</h3>
                       <p className="text-sm text-muted-foreground">
-                        Requested by {job.requesterDisplayName} ({job.requesterEmail}) ·{" "}
+                        {job.executionMode} · Requested by {job.requesterDisplayName} ({job.requesterEmail}) ·{" "}
                         {new Date(job.createdAt).toLocaleString()}
                       </p>
                     </div>
@@ -206,10 +207,10 @@ export function AutomationConsole({ currentUserId }: { currentUserId: string }) 
                         disabled={busy !== null || isRequester || !isSupportedAutomationJobType(job.jobType)}
                         onClick={() => void decide(job.id, "APPROVED")}
                       >
-                        {isSimulatedAutomationJobType(job.jobType)
-                          ? "Approve simulation"
-                          : job.jobType === "EMPLOYEE_ONBOARDING"
-                            ? "Approve onboarding"
+                        {job.jobType === "EMPLOYEE_ONBOARDING"
+                          ? "Approve onboarding"
+                          : job.executionMode === "SIMULATION_ONLY"
+                            ? "Approve simulation"
                             : isSupportedAutomationJobType(job.jobType)
                               ? "Approve and queue"
                               : "Worker unavailable"}
@@ -228,14 +229,14 @@ export function AutomationConsole({ currentUserId }: { currentUserId: string }) 
                       A different Super Admin must decide this request.
                     </p>
                   )}
-                  {isSimulatedAutomationJobType(job.jobType) ? (
+                  {job.executionMode === "SIMULATION_ONLY" ? (
                     <p className="mt-3 text-sm text-muted-foreground">
-                      Simulation only. No directory, ID Flow database, or printer changes will occur.
+                      Simulation only. No directory, Exchange, ID Flow database, or printer changes will occur.
                     </p>
                   ) : job.jobType === "EMPLOYEE_ONBOARDING" ? (
                     <p className="mt-3 text-sm text-muted-foreground">
-                      The AD and ID Flow steps are simulation-only. They will not change a directory, ID Flow database,
-                      or printer; the mailbox step uses the worker&apos;s configured adapter.
+                      Windows lab execution. Directory accounts remain disabled until approved password delivery and
+                      activation. Only the requested directory and mailbox steps can execute; ID Flow is unavailable.
                     </p>
                   ) : !isSupportedAutomationJobType(job.jobType) ? (
                     <p className="mt-3 text-sm text-muted-foreground">

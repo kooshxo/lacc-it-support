@@ -1,7 +1,6 @@
 import "server-only";
 import { canSubmitProvisioningJobs } from "@/lib/domain/automation-authorization";
 import type { Employee } from "@/lib/domain/models";
-import { isSimulatedAutomationJobType } from "./automation-capabilities";
 import { hashAutomationJob } from "./automation-job-hash";
 import { isSupportedAutomationJobType, type AutomationJobRequest } from "./automation-payload";
 import { getPool } from "./postgres";
@@ -13,7 +12,7 @@ interface JobRow {
   requester_id?: string;
   payload_sha256: string;
   payload?: unknown;
-  exchange_outcome_summary?: string | null;
+  execution_mode: "Simulation" | "WindowsLab";
   attempt_count: number;
   created_at: Date;
 }
@@ -24,7 +23,7 @@ export interface AutomationJobStatus {
   status: string;
   attemptCount: number;
   createdAt: string;
-  executionMode: "SIMULATION_ONLY" | "MIXED_SIMULATED" | "WORKER_DEFINED";
+  executionMode: "SIMULATION_ONLY" | "WINDOWS_LAB";
 }
 
 export interface PendingAutomationJob extends AutomationJobStatus {
@@ -64,21 +63,6 @@ function initialStepKeys(request: AutomationJobRequest): string[] {
   }
 }
 
-function getExecutionMode(row: JobRow): AutomationJobStatus["executionMode"] {
-  if (isSimulatedAutomationJobType(row.job_type)) return "SIMULATION_ONLY";
-  if (row.job_type !== "EMPLOYEE_ONBOARDING") return "WORKER_DEFINED";
-  if (row.payload === undefined) return "WORKER_DEFINED";
-
-  const createMailbox =
-    typeof row.payload === "object" &&
-    row.payload !== null &&
-    "createMailbox" in row.payload &&
-    row.payload.createMailbox === true;
-  if (!createMailbox) return "SIMULATION_ONLY";
-  if (row.exchange_outcome_summary === null || row.exchange_outcome_summary === undefined) return "WORKER_DEFINED";
-  return row.exchange_outcome_summary.startsWith("SIMULATION ONLY:") ? "SIMULATION_ONLY" : "MIXED_SIMULATED";
-}
-
 function toJobStatus(row: JobRow): AutomationJobStatus {
   return {
     id: row.id,
@@ -86,7 +70,7 @@ function toJobStatus(row: JobRow): AutomationJobStatus {
     status: row.status,
     attemptCount: row.attempt_count,
     createdAt: row.created_at.toISOString(),
-    executionMode: getExecutionMode(row),
+    executionMode: row.execution_mode === "WindowsLab" ? "WINDOWS_LAB" : "SIMULATION_ONLY",
   };
 }
 
@@ -104,6 +88,17 @@ export async function submitAutomationJob(
   )
     return { kind: "forbidden" };
 
+  const executionMode = process.env.AUTOMATION_EXECUTION_MODE ?? "Simulation";
+  if (executionMode !== "Simulation" && executionMode !== "WindowsLab")
+    throw new Error("Invalid automation execution mode.");
+  if (
+    executionMode === "WindowsLab" &&
+    (process.env.VERCEL_ENV === "production" ||
+      request.jobType.startsWith("IDFLOW_") ||
+      (request.jobType === "EMPLOYEE_ONBOARDING" &&
+        (request.parameters.createCardholder || request.parameters.printBadge)))
+  )
+    return { kind: "forbidden" };
   const payloadHash = hashAutomationJob(request.jobType, request.parameters);
   const client = await getPool().connect();
   try {
@@ -147,19 +142,24 @@ export async function submitAutomationJob(
       }
     }
     const inserted = await client.query<JobRow>(
-      "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256) VALUES ($1, 'PENDING_APPROVAL', $2, $3, $4, $5) ON CONFLICT (requester_id, idempotency_key) DO NOTHING RETURNING id, job_type, status, payload_sha256, attempt_count, created_at",
-      [request.jobType, actor.applicationUserId, idempotencyKey, request.parameters, payloadHash],
+      "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode) VALUES ($1, 'PENDING_APPROVAL', $2, $3, $4, $5, $6) ON CONFLICT (requester_id, idempotency_key) DO NOTHING RETURNING id, job_type, status, payload_sha256, execution_mode, attempt_count, created_at",
+      [request.jobType, actor.applicationUserId, idempotencyKey, request.parameters, payloadHash, executionMode],
     );
 
     if (!inserted.rows[0]) {
       const existing = await client.query<JobRow>(
-        "SELECT id, job_type, status, payload_sha256, payload, attempt_count, created_at FROM automation_jobs WHERE requester_id = $1 AND idempotency_key = $2",
+        "SELECT id, job_type, status, payload_sha256, payload, execution_mode, attempt_count, created_at FROM automation_jobs WHERE requester_id = $1 AND idempotency_key = $2",
         [actor.applicationUserId, idempotencyKey],
       );
       const job = existing.rows[0];
       if (!job) throw new Error("The idempotent automation job could not be read after conflict.");
       await client.query("COMMIT");
-      if (job.job_type !== request.jobType || job.payload_sha256 !== payloadHash) return { kind: "conflict" };
+      if (
+        job.job_type !== request.jobType ||
+        job.payload_sha256 !== payloadHash ||
+        job.execution_mode !== executionMode
+      )
+        return { kind: "conflict" };
       if (sourceOnboardingRequestId) {
         const linked = await client.query<{ id: string }>(
           "SELECT id FROM it_onboarding_requests WHERE automation_job_id = $1",
@@ -187,7 +187,7 @@ export async function submitAutomationJob(
     );
     await client.query(
       "INSERT INTO automation_audit_events (job_id, actor_id, event_type, details) VALUES ($1, $2, 'JOB_SUBMITTED', $3)",
-      [job.id, actor.applicationUserId, { jobType: job.job_type, payloadSha256: payloadHash }],
+      [job.id, actor.applicationUserId, { jobType: job.job_type, payloadSha256: payloadHash, executionMode }],
     );
     await client.query("COMMIT");
     return { kind: "created", job: toJobStatus({ ...job, payload: request.parameters }) };
@@ -202,7 +202,7 @@ export async function submitAutomationJob(
 export async function getAutomationJobStatus(actor: Employee, jobId: string): Promise<AutomationJobStatus | null> {
   if (!actor.applicationUserId) return null;
   const result = await getPool().query<JobRow>(
-    "SELECT jobs.id, jobs.job_type, jobs.status, jobs.payload_sha256, jobs.payload, jobs.attempt_count, jobs.created_at, exchange_step.outcome->>'summary' AS exchange_outcome_summary FROM automation_jobs jobs LEFT JOIN automation_job_steps exchange_step ON exchange_step.job_id = jobs.id AND exchange_step.step_key = 'exchange-mailbox' WHERE jobs.id = $1 AND (jobs.requester_id = $2 OR $3 = 'SUPER_ADMIN')",
+    "SELECT jobs.id, jobs.job_type, jobs.status, jobs.payload_sha256, jobs.payload, jobs.attempt_count, jobs.created_at, jobs.execution_mode FROM automation_jobs jobs WHERE jobs.id = $1 AND (jobs.requester_id = $2 OR $3 = 'SUPER_ADMIN')",
     [jobId, actor.applicationUserId, actor.role],
   );
   return result.rows[0] ? toJobStatus(result.rows[0]) : null;
@@ -218,7 +218,7 @@ export async function listPendingAutomationJobs(actor: Employee): Promise<Pendin
       requester_display_name: string;
     }
   >(
-    "SELECT jobs.id, jobs.job_type, jobs.status, jobs.payload_sha256, jobs.payload, jobs.attempt_count, jobs.created_at, jobs.requester_id, users.email AS requester_email, users.display_name AS requester_display_name FROM automation_jobs jobs JOIN application_users users ON users.id = jobs.requester_id WHERE jobs.status = 'PENDING_APPROVAL' ORDER BY jobs.created_at LIMIT 50",
+    "SELECT jobs.id, jobs.job_type, jobs.status, jobs.payload_sha256, jobs.payload, jobs.attempt_count, jobs.created_at, jobs.execution_mode, jobs.requester_id, users.email AS requester_email, users.display_name AS requester_display_name FROM automation_jobs jobs JOIN application_users users ON users.id = jobs.requester_id WHERE jobs.status = 'PENDING_APPROVAL' ORDER BY jobs.created_at LIMIT 50",
   );
 
   return result.rows.map((row) => ({
@@ -242,7 +242,7 @@ export async function decideAutomationJob(
   try {
     await client.query("BEGIN");
     const selected = await client.query<JobRow>(
-      "SELECT id, job_type, status, requester_id, payload_sha256, payload, attempt_count, created_at FROM automation_jobs WHERE id = $1 FOR UPDATE",
+      "SELECT id, job_type, status, requester_id, payload_sha256, payload, execution_mode, attempt_count, created_at FROM automation_jobs WHERE id = $1 FOR UPDATE",
       [jobId],
     );
     const job = selected.rows[0];
@@ -280,7 +280,7 @@ export async function decideAutomationJob(
     if (decision === "APPROVED") {
       await client.query("UPDATE automation_jobs SET status = 'APPROVED' WHERE id = $1", [jobId]);
       const queued = await client.query<JobRow>(
-        "UPDATE automation_jobs SET status = 'QUEUED' WHERE id = $1 RETURNING id, job_type, status, payload_sha256, attempt_count, created_at",
+        "UPDATE automation_jobs SET status = 'QUEUED' WHERE id = $1 RETURNING id, job_type, status, payload_sha256, execution_mode, attempt_count, created_at",
         [jobId],
       );
       await client.query(
@@ -292,7 +292,7 @@ export async function decideAutomationJob(
     }
 
     const rejected = await client.query<JobRow>(
-      "UPDATE automation_jobs SET status = 'REJECTED' WHERE id = $1 RETURNING id, job_type, status, payload_sha256, attempt_count, created_at",
+      "UPDATE automation_jobs SET status = 'REJECTED' WHERE id = $1 RETURNING id, job_type, status, payload_sha256, execution_mode, attempt_count, created_at",
       [jobId],
     );
     await client.query("COMMIT");

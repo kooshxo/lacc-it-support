@@ -39,7 +39,10 @@ jobs:
       - name: Apply schema to the disposable CI database
         env:
           PGPASSWORD: postgres
-        run: psql -h localhost -U postgres -d lacc_test -v ON_ERROR_STOP=1 -f db/migrations/0001_automation.sql
+        run: |
+          for migration in migrations/*.sql db/migrations/*.sql; do
+            psql -h localhost -U postgres -d lacc_test -v ON_ERROR_STOP=1 -f "$migration"
+          done
       - name: Verify identity and automation workflows against PostgreSQL
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/lacc_test

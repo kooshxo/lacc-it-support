@@ -15,9 +15,11 @@ const operations = [
 
 export function AutomationRequest({
   maySubmit,
+  windowsLab = false,
   sourceRequest,
 }: {
   maySubmit: boolean;
+  windowsLab?: boolean;
   sourceRequest?: { id: string; givenName: string; surname: string; email: string };
 }) {
   const pendingSubmission = useRef<{ body: string; key: string } | null>(null);
@@ -118,11 +120,13 @@ export function AutomationRequest({
                   value={operation}
                   onChange={(event) => setOperation(event.target.value)}
                 >
-                  {operations.map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
+                  {operations
+                    .filter(([value]) => !windowsLab || !value.startsWith("IDFLOW_"))
+                    .map(([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ))}
                 </select>
               </label>
               {employeeFields && (
@@ -166,6 +170,12 @@ export function AutomationRequest({
               {operation === "IDFLOW_BADGE_PRINT" && (
                 <Field label="Cardholder ID" name="cardholderId" type="number" min={1} max={2147483647} />
               )}
+              {windowsLab && (
+                <p className="text-sm text-muted-foreground sm:col-span-2">
+                  Windows lab execution requires independent approval. Directory accounts remain disabled pending
+                  approved activation. ID Flow is unavailable.
+                </p>
+              )}
               {operation === "EMPLOYEE_ONBOARDING" && (
                 <div className="space-y-3 sm:col-span-2">
                   <label className="flex items-center gap-2">
@@ -173,11 +183,11 @@ export function AutomationRequest({
                     Create mailbox
                   </label>
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" name="cardholder" defaultChecked />
+                    <input type="checkbox" name="cardholder" defaultChecked={!windowsLab} disabled={windowsLab} />
                     Create cardholder
                   </label>
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" name="printBadge" defaultChecked />
+                    <input type="checkbox" name="printBadge" defaultChecked={!windowsLab} disabled={windowsLab} />
                     Print badge (requires cardholder creation)
                   </label>
                 </div>
