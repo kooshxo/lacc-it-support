@@ -40,11 +40,15 @@ jobs:
         env:
           PGPASSWORD: postgres
         run: |
+          createdb -h localhost -U postgres lacc_ticket_redesign_test
+          createdb -h localhost -U postgres lacc_agreements_test
           for migration in migrations/*.sql db/migrations/*.sql; do
             psql -h localhost -U postgres -d lacc_test -v ON_ERROR_STOP=1 -f "$migration"
           done
       - name: Verify identity and automation workflows against PostgreSQL
         env:
           DATABASE_URL: postgres://postgres:postgres@localhost:5432/lacc_test
+          TEST_TICKETS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lacc_ticket_redesign_test
+          TEST_AGREEMENTS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lacc_agreements_test
         run: pnpm test:integration
       - run: pnpm audit --audit-level=low
