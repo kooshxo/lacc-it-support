@@ -12,15 +12,43 @@ const row = (timestamp: string, overrides: Record<number, string> = []) => {
   for (const [key, value] of Object.entries(overrides)) values[Number(key)] = value;
   return values;
 };
+const recentSubmission = () => new Date(Date.now() - 60 * 60 * 1000).toISOString();
 
 describe("Google Sheets ticket adapter", () => {
   beforeEach(() => { readTable.mockReset(); updateRow.mockReset(); readTable.mockResolvedValue({ headers, rows: [] }); });
 
-  it("uses the Q identity when present and ignores pre-cutoff rows", async () => {
-    readTable.mockResolvedValue({ headers, rows: [row("11/6/2026 23:59:00"), row("11/7/2026 00:01:00", { 17: "ticket-stable-1" })] });
+  it("uses the Q identity when present and ignores submissions outside the rolling window", async () => {
+    readTable.mockResolvedValue({ headers, rows: [row(new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString()), row(recentSubmission(), { 17: "ticket-stable-1" })] });
     const tickets = await new GoogleSheetTicketRepository().listTickets();
     expect(tickets).toHaveLength(1);
     expect(tickets[0].ticketUid).toBe("ticket-stable-1");
+  });
+
+  it("filters by original submission time across lists, searches, and status views", async () => {
+    const now = Date.now();
+    const recentResolved = new Date(now - 13 * 24 * 60 * 60 * 1000).toISOString();
+    const recentOpen = new Date(now - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const old = new Date(now - 15 * 24 * 60 * 60 * 1000).toISOString();
+    const updated = new Date(now - 60 * 1000).toISOString();
+    readTable.mockResolvedValue({ headers, rows: [
+      row(recentResolved, { 8: "recent request", 17: "recent-ticket", 18: "RESOLVED", 19: updated, 21: updated }),
+      row(recentOpen, { 8: "recent open request", 17: "recent-open-ticket", 18: "NEW" }),
+      row(old, { 8: "old request", 17: "old-ticket", 18: "RESOLVED", 19: updated, 21: updated }),
+    ] });
+
+    const repo = new GoogleSheetTicketRepository();
+    expect((await repo.listTickets()).map((ticket) => ticket.ticketUid)).toEqual(["recent-open-ticket", "recent-ticket"]);
+    expect((await repo.listTickets({ query: "old request" })).map((ticket) => ticket.ticketUid)).toEqual([]);
+    expect((await repo.listTickets({ status: "RESOLVED" })).map((ticket) => ticket.ticketUid)).toEqual(["recent-ticket"]);
+  });
+
+  it("hides historical submissions from direct ticket detail reads", async () => {
+    const old = new Date(Date.now() - 15 * 24 * 60 * 60 * 1000).toISOString();
+    readTable.mockResolvedValue({ headers, rows: [row(old, { 17: "old-ticket", 21: recentSubmission() })] });
+    const repo = new GoogleSheetTicketRepository();
+    const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
+
+    await expect(repo.getTicketByNumber("GS-2", actor!)).resolves.toBeNull();
   });
 
   it("reads requester name from its header rather than a fixed column", async () => {
@@ -28,7 +56,7 @@ describe("Google Sheets ticket adapter", () => {
     const nameIndex = reordered.indexOf("Requester Full Name / Nombre completo del solicitante");
     reordered.splice(nameIndex, 1);
     reordered.splice(3, 0, "Requester Full Name / Nombre completo del solicitante");
-    const values = row("11/7/2026 00:01:00");
+    const values = row(recentSubmission());
     values[nameIndex] = "Ana Test";
     values.splice(nameIndex, 1);
     values.splice(3, 0, "Ana Test");
@@ -38,14 +66,14 @@ describe("Google Sheets ticket adapter", () => {
   });
 
   it("falls back to O/P when R:U metadata is blank", async () => {
-    readTable.mockResolvedValue({ headers, rows: [row("11/7/2026 10:00:00", { 15: "TRUE", 16: "Jose" })] });
+    readTable.mockResolvedValue({ headers, rows: [row(recentSubmission(), { 15: "TRUE", 16: "Jose" })] });
     const ticket = (await new GoogleSheetTicketRepository().listTickets())[0];
     expect(ticket.status).toBe("RESOLVED");
     expect(ticket.completedBy).toBe("Jose");
   });
 
   it("persists Received → In Progress → Solved → Reopened with metadata", async () => {
-    const values = row("11/7/2026 10:00:00", { 17: "ticket-stable-2" });
+    const values = row(recentSubmission(), { 17: "ticket-stable-2" });
     readTable.mockResolvedValue({ headers, rows: [values] });
     const repo = new GoogleSheetTicketRepository(); const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
     const ticket = (await repo.listTickets())[0];
@@ -60,7 +88,7 @@ describe("Google Sheets ticket adapter", () => {
 
   it("omits absent optional columns instead of building invalid write ranges", async () => {
     const legacyHeaders = headers.filter((header) => !["Resolution Details", "Last Updated At"].includes(header));
-    const values = row("11/7/2026 10:00:00", { 17: "ticket-legacy" });
+    const values = row(recentSubmission(), { 17: "ticket-legacy" });
     readTable.mockResolvedValue({ headers: legacyHeaders, rows: [values.filter((_, index) => legacyHeaders.includes(headers[index]))] });
     const repo = new GoogleSheetTicketRepository();
     const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
@@ -76,7 +104,7 @@ describe("Google Sheets ticket adapter", () => {
 
   it("rejects resolution when no status column can persist the state", async () => {
     const incompleteHeaders = headers.filter((header) => !["Resolved ?", "Status"].includes(header));
-    const values = row("11/7/2026 10:00:00");
+    const values = row(recentSubmission());
     readTable.mockResolvedValue({ headers: incompleteHeaders, rows: [values.filter((_, index) => incompleteHeaders.includes(headers[index]))] });
     const repo = new GoogleSheetTicketRepository();
     const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
@@ -88,7 +116,7 @@ describe("Google Sheets ticket adapter", () => {
   });
 
   it("rejects stale versions before writing", async () => {
-    readTable.mockResolvedValue({ headers, rows: [row("11/7/2026 10:00:00")] });
+    readTable.mockResolvedValue({ headers, rows: [row(recentSubmission())] });
     const repo = new GoogleSheetTicketRepository(); const actor = await repo.getEmployeeByEmail("it@thelatincenter.org"); const ticket = (await repo.listTickets())[0];
     await expect(repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version + 1, operationUid: "op-stale", status: "RESOLVED" }, actor!)).rejects.toThrow("changed since");
     expect(updateRow).not.toHaveBeenCalled();

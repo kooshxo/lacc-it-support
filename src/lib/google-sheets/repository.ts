@@ -7,10 +7,10 @@ import { AuthorizationError, ConflictError, NotFoundError, type TicketFilter, ty
 import { canonicalTicketStatus } from "@/lib/domain/ticket-status";
 import { parseGoogleFormsTimestamp } from "./time";
 import { ticketMetadataVersion } from "./version";
+import { submittedWithinLast14Days } from "@/lib/domain/ticket-date";
 
 const field = (row: unknown[], index: number | undefined) => String(index === undefined ? "" : row[index] ?? "").trim();
 const asDate = parseGoogleFormsTimestamp;
-const cutoff = new Date("2026-11-07T00:00:00-05:00");
 const statusFor = (status: string, solved: string): TicketStatus => {
   if (status) {
     const normalized = canonicalTicketStatus(status);
@@ -43,7 +43,7 @@ type IntakeTicket = Ticket & { sourceRow: number };
 
 function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket | null {
   const created = asDate(field(row, c.timestamp));
-  if (!created || created < cutoff) return null;
+  if (!created) return null;
   const requesterEmail = field(row, c.email).toLowerCase();
   const detail = [field(row, c.problem), field(row, c.access)].filter(Boolean).join("\n");
   const needs = field(row, c.category);
@@ -97,7 +97,7 @@ export class GoogleSheetTicketRepository implements TicketRepository {
   }
 
   async listTickets(filter: TicketFilter = {}) {
-    let tickets = await this.tickets();
+    let tickets = (await this.tickets()).filter((ticket) => submittedWithinLast14Days(ticket.createdAt));
     if (filter.requesterUid || filter.requesterEmail) tickets = tickets.filter((ticket) => ticket.requesterUid === filter.requesterUid || Boolean(filter.requesterEmail && ticket.requesterEmail === filter.requesterEmail.toLowerCase()));
     if (filter.status) tickets = tickets.filter((ticket) => ticket.status === filter.status);
     if (filter.assigneeUid) tickets = tickets.filter((ticket) => ticket.assigneeUid === filter.assigneeUid);
@@ -107,7 +107,7 @@ export class GoogleSheetTicketRepository implements TicketRepository {
 
   async getTicketByNumber(ticketNumber: string, actor: Employee): Promise<TicketDetail | null> {
     const ticket = (await this.tickets()).find((item) => item.ticketNumber === ticketNumber);
-    if (!ticket) return null;
+    if (!ticket || !submittedWithinLast14Days(ticket.createdAt)) return null;
     if (!canReadTicket(actor, ticket) && !canManageTickets(actor)) throw new AuthorizationError();
     return { ticket, messages: [], events: [], attachments: [] };
   }

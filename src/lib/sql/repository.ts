@@ -8,17 +8,18 @@ import { encryptPin } from "./secrets";
 import { database } from "./client";
 import { canonicalTicketStatus } from "@/lib/domain/ticket-status";
 import { isTicketResolved } from "@/lib/domain/resolution";
+import { submittedWithinLast14Days } from "@/lib/domain/ticket-date";
 
 export class SqlTicketRepository implements TicketRepository {
   // Identity is resolved from verified sessions in authz, never from an arbitrary email.
   async getEmployeeByEmail(): Promise<Employee | null> { return null; }
   async listTickets(filter: TicketFilter = {}) {
     const { rows } = await database().query<{data: Ticket}>(`SELECT data FROM lacc_tickets WHERE (($1::text IS NULL AND $2::text IS NULL) OR ((requester_uid=$1 OR lower(data->>'requesterEmail')=$2) AND coalesce(data->>'requesterIdentityVerified','true')='true')) ORDER BY created_at DESC`, [filter.requesterUid ?? null, filter.requesterEmail?.toLowerCase() ?? null]);
-    return rows.map(r=>r.data).filter(t=>(!filter.status || t.status===filter.status)&&(!filter.assigneeUid || t.assigneeUid===filter.assigneeUid)&&(!filter.query || JSON.stringify(t).toLowerCase().includes(filter.query.toLowerCase())));
+    return rows.map(r=>r.data).filter(t=>submittedWithinLast14Days(t.createdAt)&&(!filter.status || t.status===filter.status)&&(!filter.assigneeUid || t.assigneeUid===filter.assigneeUid)&&(!filter.query || JSON.stringify(t).toLowerCase().includes(filter.query.toLowerCase())));
   }
   async getTicketByNumber(number: string, actor: Employee) {
     const { rows } = await database().query<{data: Ticket}>("SELECT data FROM lacc_tickets WHERE number=$1",[number]);
-    const ticket=rows[0]?.data; if(!ticket) return null; if(!canReadTicket(actor,ticket)) throw new AuthorizationError();
+    const ticket=rows[0]?.data; if(!ticket || !submittedWithinLast14Days(ticket.createdAt)) return null; if(!canReadTicket(actor,ticket)) throw new AuthorizationError();
     const messages=(await database().query<{data: TicketMessage}>("SELECT data FROM lacc_messages WHERE ticket_uid=$1 ORDER BY created_at",[ticket.ticketUid])).rows.map(r=>r.data);
     const attachments=(await database().query<{uid:string;filename:string;mime_type:string;size:number;uploaded_by:string;uploaded_at:Date}>("SELECT uid,filename,mime_type,size,uploaded_by,uploaded_at FROM lacc_attachments WHERE ticket_uid=$1 ORDER BY uploaded_at",[ticket.ticketUid])).rows.map(row=>({attachmentUid:row.uid,operationUid:`attachment-${row.uid}`,ticketUid:ticket.ticketUid,filename:row.filename,storageReference:row.uid,mimeType:row.mime_type,size:row.size,uploadedBy:row.uploaded_by,uploadedAt:new Date(row.uploaded_at).toISOString()}));
     return {ticket,messages:actor.role==='EMPLOYEE'?employeeVisibleMessages(messages):messages,events:actor.role==='EMPLOYEE'?[]:await this.listEvents(ticket.ticketUid),attachments};
