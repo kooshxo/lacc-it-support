@@ -85,6 +85,7 @@ test("header and handbook navigation fit the required viewport widths", async ({
           return Boolean(text && text.scrollWidth <= text.clientWidth);
         })(),
         menuVisible: Boolean(menu && menu.getBoundingClientRect().width > 0),
+        menuBorderRadius: menu ? Number.parseFloat(getComputedStyle(menu).borderTopLeftRadius) : null,
       };
     });
 
@@ -99,6 +100,9 @@ test("header and handbook navigation fit the required viewport widths", async ({
       `header alignment at ${width}px`,
     ).toBeLessThanOrEqual(2);
     expect(layout.menuVisible).toBe(width < 768);
+    if (width < 768) {
+      expect(layout.menuBorderRadius, `menu button is too round at ${width}px`).toBeLessThanOrEqual(14);
+    }
 
     if (width < 768) {
       await page.getByRole("button", { name: "Open navigation" }).click();
