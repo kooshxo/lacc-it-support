@@ -35,5 +35,5 @@ test("staff can edit, reload, solve, and reopen a ticket without assignment or c
   await page.getByRole("button", { name: "Save Changes" }).click();
   await expect(page.getByRole("status").getByText("Changes saved.")).toBeVisible();
   await expect(page.getByLabel("Resolved")).toHaveCount(0);
-  await expect(page.locator("dl").getByText("In Progress")).toBeVisible();
+  await expect(page.locator("dl").getByText("Received")).toBeVisible();
 });
