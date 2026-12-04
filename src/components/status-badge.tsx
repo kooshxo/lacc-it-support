@@ -4,7 +4,6 @@ import { Badge } from "./ui/badge";
 
 const styles = {
   NEW: "bg-blue-50 text-blue-800 border-blue-200",
-  IN_PROGRESS: "bg-amber-50 text-amber-900 border-amber-200",
   RESOLVED: "bg-emerald-50 text-emerald-800 border-emerald-200",
 } as const;
 

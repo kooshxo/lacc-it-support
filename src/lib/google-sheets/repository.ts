@@ -14,7 +14,7 @@ const asDate = parseGoogleFormsTimestamp;
 const statusFor = (status: string, solved: string): TicketStatus => {
   if (status) {
     const normalized = canonicalTicketStatus(status);
-    if (normalized === "IN_PROGRESS" || normalized === "RESOLVED" || normalized === "NEW") return normalized;
+    if (normalized === "RESOLVED" || normalized === "NEW") return normalized;
   }
   return String(solved).toLowerCase() === "true" || String(solved).toLowerCase() === "yes" ? "RESOLVED" : "NEW";
 };
@@ -131,7 +131,6 @@ export class GoogleSheetTicketRepository implements TicketRepository {
     if (nextStatus === "RESOLVED" && c.resolution === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing the Resolution Notes column. Contact IT support.");
     if (input.resolutionNotes !== undefined && c.resolution === undefined && input.resolutionNotes.trim() !== ticket.resolutionNotes?.trim()) throw new WorkbookUnavailableError("The TICKETS sheet is missing the Resolution Notes column. Contact IT support.");
     if (c.status === undefined && c.resolved === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
-    if (nextStatus === "IN_PROGRESS" && c.status === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
     if (nextStatus === "RESOLVED" && c.staff === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
     const updates: Array<[string, string]> = [];
     const addUpdate = (index: number | undefined, value: string) => {

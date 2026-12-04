@@ -32,7 +32,7 @@ export function TicketManageForm({ ticket, internalNotes, completedByOptions }: 
 
   if (!editing) {
     const status = canonicalTicketStatus(hydratedTicket.status);
-    const statusLabel = status === "NEW" ? "Received" : status === "IN_PROGRESS" ? "In Progress" : "Solved";
+    const statusLabel = status === "NEW" ? "Received" : "Solved";
     const priorityLabel = ({ P1: "P1 Critical", P2: "P2 High", P3: "P3 Normal", P4: "P4 Low" } as const)[hydratedTicket.priority];
     return <div className="space-y-4">
       <p className="text-sm text-emerald-800" role="status">Changes saved.</p>

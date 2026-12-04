@@ -26,7 +26,7 @@ export async function updateTicketAction(ticketUid: string, ticketNumber: string
   const completedBy = formData.get("completedBy");
   const resolved = formData.get("resolved") === "on";
   const currentStatus = String(formData.get("currentStatus") || "NEW");
-  const status = resolved ? "RESOLVED" : currentStatus === "RESOLVED" ? "IN_PROGRESS" : currentStatus;
+  const status = resolved ? "RESOLVED" : currentStatus === "RESOLVED" ? "NEW" : currentStatus;
   const allowedStaff = process.env.TICKET_BACKEND === "google" ? await readGoogleSheetStaffOptions() : undefined;
   const normalizedCompletedBy = normalizeCompletedBy(typeof completedBy === "string" ? completedBy : undefined, allowedStaff);
   const optionalString = (name: string) => { const value = formData.get(name); return typeof value === "string" && value.trim() ? value : undefined; };

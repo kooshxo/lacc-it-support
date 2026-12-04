@@ -1,5 +1,5 @@
 import type { TicketEvent } from "./models";
-import { ticketStatusLabel } from "./ticket-status";
+import { canonicalTicketStatus, ticketStatusLabel } from "./ticket-status";
 
 type EventValues = Record<string, unknown>;
 
@@ -32,7 +32,7 @@ export function describeTicketEvent(event: TicketEvent): string[] {
     const oldValue = fieldValue(before, field);
     const newValue = fieldValue(after, field);
     if (field === "status") {
-      if (asText(oldValue) === asText(newValue)) continue;
+      if (canonicalTicketStatus(asText(oldValue)) === canonicalTicketStatus(asText(newValue))) continue;
       if (["RESOLVED", "CLOSED", "SOLVED"].includes(asText(newValue).toUpperCase())) descriptions.push("Ticket marked as Solved");
       else descriptions.push(`Status changed from ${ticketStatusLabel(asText(oldValue))} to ${ticketStatusLabel(asText(newValue))}`);
     } else if (field === "priority") {

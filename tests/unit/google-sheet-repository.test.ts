@@ -72,7 +72,7 @@ describe("Google Sheets ticket adapter", () => {
     expect(ticket.completedBy).toBe("Jose");
   });
 
-  it("persists Received → In Progress → Solved → Reopened with metadata", async () => {
+  it("persists Received → Solved → Reopened with metadata", async () => {
     const values = row(recentSubmission(), { 17: "ticket-stable-2" });
     readTable.mockResolvedValue({ headers, rows: [values] });
     updateRow.mockImplementation(async (_row, updates: Array<[string, string]>) => {
@@ -83,9 +83,9 @@ describe("Google Sheets ticket adapter", () => {
     });
     const repo = new GoogleSheetTicketRepository(); const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
     const ticket = (await repo.listTickets())[0];
-    const inProgress = await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-1", status: "IN_PROGRESS" }, actor!);
-    expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "IN_PROGRESS"]]), expect.any(Object));
-    const solved = await repo.updateTicket(ticket.ticketUid, { expectedVersion: inProgress.version, operationUid: "op-2", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!);
+    const active = await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-1", status: "NEW" }, actor!);
+    expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "NEW"]]), expect.any(Object));
+    const solved = await repo.updateTicket(ticket.ticketUid, { expectedVersion: active.version, operationUid: "op-2", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!);
     expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "RESOLVED"], ["Q", "Duane"], ["W", "Fixed"]]), expect.any(Object));
     expect((updateRow.mock.calls[1][1] as Array<[string, string]>).every(([column]) => column.length > 0)).toBe(true);
     const reopened = await repo.updateTicket(ticket.ticketUid, { expectedVersion: solved.version, operationUid: "op-3", status: "NEW", resolutionNotes: solved.resolutionNotes }, actor!);
@@ -132,10 +132,10 @@ describe("Google Sheets ticket adapter", () => {
     const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
     const ticket = (await repo.listTickets())[0];
 
-    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-legacy", status: "IN_PROGRESS" }, actor!);
+    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-legacy", status: "NEW" }, actor!);
 
     const updates = updateRow.mock.calls[0][1] as Array<[string, string]>;
-    expect(updates).toEqual(expect.arrayContaining([["S", "IN_PROGRESS"]]));
+    expect(updates).toEqual(expect.arrayContaining([["S", "NEW"]]));
     expect(updates.some(([column]) => column.length === 0)).toBe(false);
     expect(updates.some(([column]) => column === "U" || column === "V")).toBe(false);
   });
