@@ -83,13 +83,13 @@ function start(command, args, additions) {
   return child;
 }
 
-async function ready(port) {
+async function ready(port, route = "/automation", acceptClientErrors = false) {
   for (let i = 0; i < 120; i++) {
     if (stopping) throw new Error("A local preview process exited.");
-    const response = await fetch(`http://localhost:${port}/automation`, {
+    const response = await fetch(`http://localhost:${port}${route}`, {
       signal: AbortSignal.timeout(2000),
     }).catch(() => null);
-    if (response?.status === 200) {
+    if (response?.status === 200 || (acceptClientErrors && response?.status >= 400 && response.status < 500)) {
       await response.text();
       return;
     }
@@ -117,7 +117,7 @@ try {
     );
   if (!Number.isInteger(workerApiPort) || workerApiPort < 1024 || [3111, 3112, 3113].includes(workerApiPort))
     throw new Error("LOCAL_FIXTURE_WORKER_PORT must be an available unprivileged port separate from the role ports.");
-  for (const port of [3111, 3112, 3113, workerApiPort]) {
+  for (const port of [3111, 3112, 3113, 3114, 3115, workerApiPort]) {
     const { createServer } = await import("node:net");
     const server = createServer();
     await new Promise((resolve, reject) => {
@@ -161,6 +161,41 @@ try {
   await pool.query(await readFile(path.join(root, "db/migrations/0001_automation.sql"), "utf8"));
   await pool.query(await readFile(path.join(root, "db/migrations/0002_onboarding_automation_link.sql"), "utf8"));
   await pool.query(await readFile(path.join(root, "db/migrations/0003_execution_mode.sql"), "utf8"));
+  await pool.query(await readFile(path.join(root, "db/migrations/0004_infrastructure_documents.sql"), "utf8"));
+  const infrastructurePreview = JSON.parse(
+    await readFile(path.join(root, "tests/fixtures/infrastructure-preview.json"), "utf8"),
+  );
+  const infrastructureSetId = randomUUID();
+  await pool.query(
+    "INSERT INTO infrastructure_document_sets (id,version,status,author,source,reviewed_at) VALUES ($1,$2,'STAGED',$3,$4,$5)",
+    [
+      infrastructureSetId,
+      infrastructurePreview.version,
+      infrastructurePreview.author,
+      infrastructurePreview.source,
+      infrastructurePreview.reviewedAt,
+    ],
+  );
+  for (const section of infrastructurePreview.sections) {
+    await pool.query(
+      "INSERT INTO infrastructure_sections (document_set_id,section_id,section_order,category,title,evidence_label,source_ids,observed_at,content) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)",
+      [
+        infrastructureSetId,
+        section.id,
+        section.order,
+        section.category,
+        section.title,
+        section.evidenceLabel,
+        section.sourceIds,
+        section.observedAt ?? null,
+        JSON.stringify({ blocks: section.blocks }),
+      ],
+    );
+  }
+  await pool.query(
+    "UPDATE infrastructure_document_sets SET status='PUBLISHED',published_by='Local synthetic fixture',published_at=now() WHERE id=$1",
+    [infrastructureSetId],
+  );
   await pool.query(
     "INSERT INTO it_onboarding_requests (id,first_name,last_name,start_date,requested_needs,work_locations,shared_drive_access,equipment_details,main_contact_email,requested_by) VALUES ($1,'Synthetic','Hire',CURRENT_DATE,$2,$3,'','', 'synthetic.hire@example.invalid','fixture')",
     ["9ea55e90-2ae2-4a4d-b92d-f087fab4e675", JSON.stringify(["Email account"]), JSON.stringify(["Main Office"])],
@@ -208,6 +243,29 @@ try {
     });
     await ready(3111 + index);
   }
+  start("pnpm", ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "3114"], {
+    NODE_ENV: "development",
+    AUTH_BYPASS: "true",
+    DEMO_USER_EMAIL: "employee@thelatincenter.org",
+    AUTH_SECRET: randomUUID() + randomUUID(),
+    DATA_BACKEND: "fixture",
+    TICKET_BACKEND: "fixture",
+    NEXT_DIST_DIR: ".next-local-employee",
+    NOTIFICATIONS_ENABLED: "false",
+    NEXT_TELEMETRY_DISABLED: "1",
+  });
+  await ready(3114, "/dashboard");
+  start("pnpm", ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "3115"], {
+    NODE_ENV: "development",
+    AUTH_BYPASS: "false",
+    AUTH_SECRET: randomUUID() + randomUUID(),
+    DATA_BACKEND: "fixture",
+    TICKET_BACKEND: "fixture",
+    NEXT_DIST_DIR: ".next-local-anonymous",
+    NOTIFICATIONS_ENABLED: "false",
+    NEXT_TELEMETRY_DISABLED: "1",
+  });
+  await ready(3115, "/api/health", true);
   await mkdir(path.join(directory, "worker-home"));
   start("dotnet", [workerDll], {
     HOME: path.join(directory, "worker-home"),
