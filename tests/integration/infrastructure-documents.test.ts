@@ -35,6 +35,12 @@ describe("infrastructure document version constraints", () => {
       "UPDATE infrastructure_document_sets SET status='PUBLISHED',published_by='Synthetic reviewer',published_at=now() WHERE id=$1",
       [setId],
     );
+    await expect(
+      pool.query(
+        "INSERT INTO infrastructure_sections (document_set_id,section_id,section_order,category,title,evidence_label,source_ids,content) VALUES ($1,'late-section',1,'Synthetic','Late section','Unknown',ARRAY['PREVIEW'],'{\"blocks\":[]}'::jsonb)",
+        [setId],
+      ),
+    ).rejects.toMatchObject({ message: expect.stringContaining("must belong to a staged version") });
     await expect(pool.query("DELETE FROM infrastructure_document_sets WHERE id=$1", [setId])).rejects.toMatchObject({
       message: expect.stringContaining("cannot be deleted"),
     });

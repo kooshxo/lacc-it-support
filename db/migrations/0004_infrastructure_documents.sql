@@ -66,6 +66,26 @@ CREATE TRIGGER infrastructure_sections_immutable
     BEFORE UPDATE OR DELETE ON infrastructure_sections
     FOR EACH ROW EXECUTE FUNCTION reject_infrastructure_section_mutation();
 
+CREATE FUNCTION require_staged_infrastructure_section() RETURNS trigger LANGUAGE plpgsql AS $$
+DECLARE
+    parent_status text;
+BEGIN
+    SELECT status INTO parent_status
+    FROM infrastructure_document_sets
+    WHERE id = NEW.document_set_id
+    FOR UPDATE;
+
+    IF parent_status IS DISTINCT FROM 'STAGED' THEN
+        RAISE EXCEPTION 'Infrastructure sections must belong to a staged version';
+    END IF;
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER infrastructure_sections_require_staged_parent
+    BEFORE INSERT ON infrastructure_sections
+    FOR EACH ROW EXECUTE FUNCTION require_staged_infrastructure_section();
+
 CREATE INDEX infrastructure_sections_published_order
     ON infrastructure_sections (document_set_id, section_order);
 
