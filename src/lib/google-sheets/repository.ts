@@ -35,7 +35,7 @@ function columns(headers: unknown[]): Columns {
     site: find((v) => v.startsWith("site / building"), false), name: find((v) => v.startsWith("requester full name"), false),
     resolved: find((v) => v === "resolved" || v === "resolved?" || v === "resolved ?", false), staff: find((v) => v.startsWith("staff resolved"), false),
     ticketId: find((v) => v === "ticket id", false), status: find((v) => v === "status", false),
-    resolvedAt: find((v) => v === "resolved at", false), resolvedAtIso: find((v) => v === "resolved at iso", false), resolution: find((v) => v === "resolution details", false), updatedAt: find((v) => v === "last updated at", false),
+    resolvedAt: find((v) => v === "resolved at", false), resolvedAtIso: find((v) => v === "resolved at iso", false), resolution: find((v) => v === "resolution notes", false), legacyResolution: find((v) => v === "resolution details", false), updatedAt: find((v) => v === "last updated at", false),
   };
 }
 
@@ -50,7 +50,7 @@ function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket
   const solved = field(row, c.resolved);
   const status = field(row, c.status);
   const resolvedAt = field(row, c.resolvedAtIso) || field(row, c.resolvedAt);
-  const resolutionNotes = field(row, c.resolution);
+  const resolutionNotes = field(row, c.resolution) || field(row, c.legacyResolution);
   const staff = field(row, c.staff);
   const ticket: IntakeTicket = {
     sourceRow,
@@ -75,7 +75,7 @@ function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket
     createdAt: created.toISOString(),
     updatedAt: field(row, c.updatedAt) || created.toISOString(),
     resolvedAt: resolvedAt && asDate(resolvedAt) ? asDate(resolvedAt)!.toISOString() : "",
-    version: ticketMetadataVersion(sourceRow, [field(row, c.updatedAt), field(row, c.status), field(row, c.resolvedAt), field(row, c.resolution), field(row, c.staff), field(row, c.resolved)]),
+    version: ticketMetadataVersion(sourceRow, [field(row, c.updatedAt), field(row, c.status), field(row, c.resolvedAt), field(row, c.resolution) || field(row, c.legacyResolution), field(row, c.staff), field(row, c.resolved)]),
     completedBy: staff,
     historicalStaff: staff,
     resolutionNotes,
@@ -127,6 +127,9 @@ export class GoogleSheetTicketRepository implements TicketRepository {
     const staff = input.completedBy?.trim() ?? ticket.completedBy ?? "";
     const table = await readGoogleSheetIntakeTable();
     const c = columns(table.headers);
+    if (nextStatus === "RESOLVED" && ticket.status !== "RESOLVED" && !input.resolutionNotes?.trim()) throw new WorkbookUnavailableError("Add resolution notes before marking the ticket as Solved.");
+    if (nextStatus === "RESOLVED" && c.resolution === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing the Resolution Notes column. Contact IT support.");
+    if (input.resolutionNotes !== undefined && c.resolution === undefined && input.resolutionNotes.trim() !== ticket.resolutionNotes?.trim()) throw new WorkbookUnavailableError("The TICKETS sheet is missing the Resolution Notes column. Contact IT support.");
     if (c.status === undefined && c.resolved === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
     if (nextStatus === "IN_PROGRESS" && c.status === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
     if (nextStatus === "RESOLVED" && c.staff === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");

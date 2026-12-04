@@ -6,6 +6,7 @@ vi.mock("@/lib/google-sheets/authentication", () => ({ googleSheetsAccessToken: 
 vi.mock("@/lib/config/runtime-safety", () => ({ assertSafeSpreadsheetConfiguration: vi.fn() }));
 
 import { updateGoogleSheetIntakeRow } from "@/lib/google-sheets/client";
+import { ticketMetadataVersion } from "@/lib/google-sheets/version";
 
 describe("Google Sheets API errors", () => {
   beforeEach(() => {
@@ -102,5 +103,21 @@ describe("Google Sheets API errors", () => {
       operation: "write",
       httpStatus: 502,
     });
+  });
+
+  it("checks the current version using the legacy Resolution Details value when the new column is blank", async () => {
+    const headers = ["Timestamp", "LACC work email", "Resolved ?", "Staff Resolved", "Ticket ID", "Status", "Resolved At", "Resolution Details", "Last Updated At", "Resolution Notes"];
+    const values = ["12/4/2026 12:00:00", "person@example.org", "FALSE", "Tech A", "ticket-43", "IN_PROGRESS", "", "Old resolution", "12/4/2026 12:10:00", ""];
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ values: [headers] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ values: [values] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ totalUpdatedCells: 1 })));
+
+    await updateGoogleSheetIntakeRow(43, [["W", "Updated resolution"]], {
+      timestamp: values[0], email: values[1], ticketId: values[4],
+      version: ticketMetadataVersion(43, [values[8], values[5], values[6], values[7], values[3], values[2]]),
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(3);
   });
 });

@@ -191,12 +191,14 @@ export async function updateGoogleSheetIntakeRow(row: number, updates: Array<[st
       const staffIndex = find((value) => value.startsWith("staff resolved"));
       const statusIndex = normalized.indexOf("status");
       const resolvedAtIndex = normalized.indexOf("resolved at");
-      const resolutionIndex = normalized.indexOf("resolution details");
+      const notesIndex = normalized.indexOf("resolution notes");
+      const detailsIndex = normalized.indexOf("resolution details");
+      const resolutionValue = String(current[notesIndex] ?? "").trim() || String(current[detailsIndex] ?? "").trim();
       const updatedAtIndex = normalized.indexOf("last updated at");
       const currentTimestamp = String(current[timestampIndex] ?? "").trim();
       const currentEmail = String(current[emailIndex] ?? "").trim().toLowerCase();
       const currentTicketId = String(current[ticketIdIndex] ?? "").trim();
-      const currentVersion = ticketMetadataVersion(row, [String(current[updatedAtIndex] ?? "").trim(), String(current[statusIndex] ?? "").trim(), String(current[resolvedAtIndex] ?? "").trim(), String(current[resolutionIndex] ?? "").trim(), String(current[staffIndex] ?? "").trim(), String(current[resolvedIndex] ?? "").trim()]);
+      const currentVersion = ticketMetadataVersion(row, [String(current[updatedAtIndex] ?? "").trim(), String(current[statusIndex] ?? "").trim(), String(current[resolvedAtIndex] ?? "").trim(), resolutionValue, String(current[staffIndex] ?? "").trim(), String(current[resolvedIndex] ?? "").trim()]);
       const expectedTimestamp = parseGoogleFormsTimestamp(expected.timestamp)?.getTime();
       const actualTimestamp = parseGoogleFormsTimestamp(currentTimestamp)?.getTime();
       if (!currentTimestamp || !currentEmail || (Number.isFinite(expectedTimestamp) && Number.isFinite(actualTimestamp) && expectedTimestamp !== actualTimestamp) || currentEmail !== expected.email.trim().toLowerCase() || (expected.ticketId && currentTicketId && expected.ticketId !== currentTicketId) || (expected.version !== undefined && currentVersion !== expected.version)) {

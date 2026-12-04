@@ -30,7 +30,9 @@ export async function updateTicketAction(ticketUid: string, ticketNumber: string
   const allowedStaff = process.env.TICKET_BACKEND === "google" ? await readGoogleSheetStaffOptions() : undefined;
   const normalizedCompletedBy = normalizeCompletedBy(typeof completedBy === "string" ? completedBy : undefined, allowedStaff);
   const optionalString = (name: string) => { const value = formData.get(name); return typeof value === "string" && value.trim() ? value : undefined; };
-  const parsed = ticketUpdateSchema.safeParse({ expectedVersion: Number(formData.get("expectedVersion")), operationUid: optionalString("operationUid") ?? randomUUID(), status, priority: optionalString("priority"), completedBy: normalizedCompletedBy || undefined, internalNote: optionalString("internalNote") });
+  const resolutionNotes = formData.get("resolutionNotes");
+  if (resolved && currentStatus !== "RESOLVED" && (typeof resolutionNotes !== "string" || !resolutionNotes.trim())) return { error: "Add resolution notes before marking the ticket as Solved." };
+  const parsed = ticketUpdateSchema.safeParse({ expectedVersion: Number(formData.get("expectedVersion")), operationUid: optionalString("operationUid") ?? randomUUID(), status, priority: optionalString("priority"), completedBy: normalizedCompletedBy || undefined, resolutionNotes, internalNote: optionalString("internalNote") });
   if (!parsed.success) {
     return { error: parsed.error.issues.map((issue) => `${String(issue.path[0] ?? "update")}: ${issue.message}`).join("; ") };
   }

@@ -9,6 +9,7 @@ import { canonicalTicketStatus } from "@/lib/domain/ticket-status";
 import { Alert, AlertDescription } from "./ui/alert";
 import { Button } from "./ui/button";
 import { Label } from "./ui/label";
+import { Textarea } from "./ui/textarea";
 
 type TicketFormAction = (formData: FormData) => void;
 
@@ -39,7 +40,7 @@ export function TicketManageForm({ ticket, internalNotes, completedByOptions }: 
         <div><dt className="text-muted-foreground">Status</dt><dd className="font-medium">{statusLabel}</dd></div>
         <div><dt className="text-muted-foreground">Priority</dt><dd className="font-medium">{priorityLabel}</dd></div>
         <div><dt className="text-muted-foreground">Completed By</dt><dd className="font-medium">{effectiveCompletedBy(hydratedTicket) || "—"}</dd></div>
-        <div><dt className="text-muted-foreground">Resolution Details</dt><dd className="whitespace-pre-wrap font-medium">{hydratedTicket.resolutionNotes || "—"}</dd></div>
+        <div><dt className="text-muted-foreground">Resolution Notes</dt><dd className="whitespace-pre-wrap font-medium">{hydratedTicket.resolutionNotes || "—"}</dd></div>
       </dl>
       {internalNotes.length > 0 && <div className="grid gap-2"><h3 className="text-sm font-medium">Internal IT Notes</h3><ul className="grid gap-2 rounded-md border bg-muted/20 p-3" aria-label="Internal IT note history">{internalNotes.map((note) => <li key={note.messageUid} className="border-b pb-2 last:border-b-0 last:pb-0"><div className="flex flex-wrap justify-between gap-2 text-xs text-muted-foreground"><span>{note.authorName === "IT Staff" ? "IT staff (shared account)" : note.authorName}</span><time dateTime={note.createdAt}>{new Date(note.createdAt).toLocaleString()}</time></div><p className="mt-1 whitespace-pre-wrap text-sm">{note.body}</p></li>)}</ul></div>}
       <Button type="button" variant="outline" className="w-full" onClick={() => setEditingFromVersion(state.savedVersion ?? null)}>Edit Ticket</Button>
@@ -65,6 +66,7 @@ function TicketManageFields({ action, ticket, state, pending, completedByOptions
 }) {
   const submissionInFlight = useRef(false);
   const [dirty, setDirty] = useState(false);
+  const [resolved, setResolved] = useState(canonicalTicketStatus(ticket.status) === "RESOLVED");
   useEffect(() => {
     if (!pending) submissionInFlight.current = false;
   }, [pending]);
@@ -80,9 +82,10 @@ function TicketManageFields({ action, ticket, state, pending, completedByOptions
     <input type="hidden" name="operationUid" value=""/>
     <input type="hidden" name="expectedVersion" value={ticket.version}/>
     <input type="hidden" name="currentStatus" value={canonicalTicketStatus(ticket.status)} />
-    <label className="flex items-center gap-3 rounded-lg border border-input bg-background p-4 text-base font-semibold"><input type="checkbox" name="resolved" defaultChecked={canonicalTicketStatus(ticket.status) === "RESOLVED"} className="size-5 accent-primary" />Resolved</label>
+    <label className="flex items-center gap-3 rounded-lg border border-input bg-background p-4 text-base font-semibold"><input type="checkbox" name="resolved" checked={resolved} onChange={(event) => setResolved(event.currentTarget.checked)} className="size-5 accent-primary" />Solved</label>
     <div className="grid gap-2"><Label htmlFor="ticket-priority">Priority</Label><select id="ticket-priority" name="priority" defaultValue={ticket.priority} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"><option value="P1">P1 Critical</option><option value="P2">P2 High</option><option value="P3">P3 Normal</option><option value="P4">P4 Low</option></select></div>
     <div className="grid gap-2"><Label htmlFor="completed-by">Completed By</Label><select id="completed-by" name="completedBy" defaultValue={effectiveCompletedBy(ticket)} className="h-9 w-full rounded-lg border border-input bg-background px-2.5 text-sm"><option value="">Select technician</option>{completedByOptions.map((name) => <option key={name} value={name}>{name}</option>)}</select></div>
+    <div className="grid gap-2"><Label htmlFor="resolution-notes">Resolution Notes{resolved ? " (required)" : ""}</Label><Textarea id="resolution-notes" name="resolutionNotes" defaultValue={ticket.resolutionNotes ?? ""} maxLength={8000} placeholder="Record the work completed or the resolution" rows={4} required={resolved}/></div>
     {state.error && <Alert variant="destructive"><AlertDescription>{state.error}</AlertDescription></Alert>}
     {state.savedVersion !== undefined && <p className="text-sm text-emerald-800" role="status">Changes saved.</p>}
     <Button type="submit" disabled={pending} className="w-full">{pending ? "Saving…" : "Save Changes"}</Button>

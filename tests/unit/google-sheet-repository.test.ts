@@ -6,9 +6,9 @@ vi.mock("@/lib/google-sheets/client", () => ({ readGoogleSheetIntakeTable: readT
 
 import { GoogleSheetTicketRepository } from "@/lib/google-sheets/repository";
 
-const headers = ["Timestamp", "LACC work email / Correo electrónico del LACC", "Department / Departamento", "Phone", "Extension", "What do you need? / ¿Qué necesita?", "Badge", "Badge name", "Describe your problem / Describa su problema", "Describe the badge or access you need", "Existing badge", "Site / building where help is needed", "Full name", "Site / building", "Requester Full Name / Nombre completo del solicitante", "Resolved ?", "Staff Resolved", "Ticket ID", "Status", "Resolved At", "Resolution Details", "Last Updated At"];
+const headers = ["Timestamp", "LACC work email / Correo electrónico del LACC", "Department / Departamento", "Phone", "Extension", "What do you need? / ¿Qué necesita?", "Badge", "Badge name", "Describe your problem / Describa su problema", "Describe the badge or access you need", "Existing badge", "Site / building where help is needed", "Full name", "Site / building", "Requester Full Name / Nombre completo del solicitante", "Resolved ?", "Staff Resolved", "Ticket ID", "Status", "Resolved At", "Resolution Details", "Last Updated At", "Resolution Notes"];
 const row = (timestamp: string, overrides: Record<number, string> = []) => {
-  const values = Array(22).fill("") as string[]; values[0] = timestamp; values[1] = "person@thelatincenter.org"; values[2] = "ECS"; values[5] = "Other / Otro"; values[8] = "Laptop issue"; values[11] = "Main Building"; values[12] = "Access person"; values[15] = "FALSE";
+  const values = Array(23).fill("") as string[]; values[0] = timestamp; values[1] = "person@thelatincenter.org"; values[2] = "ECS"; values[5] = "Other / Otro"; values[8] = "Laptop issue"; values[11] = "Main Building"; values[12] = "Access person"; values[15] = "FALSE";
   for (const [key, value] of Object.entries(overrides)) values[Number(key)] = value;
   return values;
 };
@@ -75,15 +75,53 @@ describe("Google Sheets ticket adapter", () => {
   it("persists Received → In Progress → Solved → Reopened with metadata", async () => {
     const values = row(recentSubmission(), { 17: "ticket-stable-2" });
     readTable.mockResolvedValue({ headers, rows: [values] });
+    updateRow.mockImplementation(async (_row, updates: Array<[string, string]>) => {
+      for (const [column, value] of updates) {
+        const index = [...column].reduce((total, letter) => total * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+        values[index] = value;
+      }
+    });
     const repo = new GoogleSheetTicketRepository(); const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
     const ticket = (await repo.listTickets())[0];
-    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-1", status: "IN_PROGRESS" }, actor!);
+    const inProgress = await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-1", status: "IN_PROGRESS" }, actor!);
     expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "IN_PROGRESS"]]), expect.any(Object));
-    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-2", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!);
-    expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "RESOLVED"], ["Q", "Duane"], ["U", "Fixed"]]), expect.any(Object));
+    const solved = await repo.updateTicket(ticket.ticketUid, { expectedVersion: inProgress.version, operationUid: "op-2", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!);
+    expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "RESOLVED"], ["Q", "Duane"], ["W", "Fixed"]]), expect.any(Object));
     expect((updateRow.mock.calls[1][1] as Array<[string, string]>).every(([column]) => column.length > 0)).toBe(true);
-    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-3", status: "NEW" }, actor!);
+    const reopened = await repo.updateTicket(ticket.ticketUid, { expectedVersion: solved.version, operationUid: "op-3", status: "NEW", resolutionNotes: solved.resolutionNotes }, actor!);
     expect(updateRow).toHaveBeenLastCalledWith(2, expect.arrayContaining([["S", "NEW"], ["P", "FALSE"], ["T", ""]]), expect.any(Object));
+    expect(updateRow.mock.calls[2][1]).toEqual(expect.arrayContaining([["W", "Fixed"]]));
+    expect(reopened.resolutionNotes).toBe("Fixed");
+    const detail = await repo.getTicketByNumber(ticket.ticketNumber, actor!);
+    expect(detail?.ticket).toMatchObject({ status: "NEW", resolutionNotes: "Fixed" });
+  });
+
+  it("requires notes to newly solve a ticket and accepts the appended Resolution Notes header", async () => {
+    readTable.mockResolvedValue({ headers, rows: [row(recentSubmission(), { 17: "ticket-notes", 20: "Old notes", 22: "" })] });
+    const repo = new GoogleSheetTicketRepository();
+    const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
+    const ticket = (await repo.listTickets())[0];
+    expect(ticket.resolutionNotes).toBe("Old notes");
+
+    await expect(repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-no-notes", status: "RESOLVED" }, actor!))
+      .rejects.toThrow("Add resolution notes");
+    expect(updateRow).not.toHaveBeenCalled();
+
+    const saved = await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-notes", status: "RESOLVED", resolutionNotes: "Reinstalled the VPN profile" }, actor!);
+    expect(updateRow).toHaveBeenCalledWith(2, expect.arrayContaining([["W", "Reinstalled the VPN profile"]]), expect.any(Object));
+    expect(saved.resolutionNotes).toBe("Reinstalled the VPN profile");
+  });
+
+  it("fails before changing status if the Resolution Notes column is missing", async () => {
+    const noResolutionColumn = headers.filter((header) => header !== "Resolution Notes");
+    readTable.mockResolvedValue({ headers: noResolutionColumn, rows: [row(recentSubmission(), { 17: "ticket-no-notes-column" })] });
+    const repo = new GoogleSheetTicketRepository();
+    const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
+    const ticket = (await repo.listTickets())[0];
+
+    await expect(repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-no-column", status: "RESOLVED", resolutionNotes: "Fixed" }, actor!))
+      .rejects.toThrow("missing the Resolution Notes column");
+    expect(updateRow).not.toHaveBeenCalled();
   });
 
   it("omits absent optional columns instead of building invalid write ranges", async () => {
@@ -94,10 +132,10 @@ describe("Google Sheets ticket adapter", () => {
     const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
     const ticket = (await repo.listTickets())[0];
 
-    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-legacy", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!);
+    await repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-legacy", status: "IN_PROGRESS" }, actor!);
 
     const updates = updateRow.mock.calls[0][1] as Array<[string, string]>;
-    expect(updates).toEqual(expect.arrayContaining([["S", "RESOLVED"], ["P", "TRUE"], ["Q", "Duane"], ["T", expect.any(String)]]));
+    expect(updates).toEqual(expect.arrayContaining([["S", "IN_PROGRESS"]]));
     expect(updates.some(([column]) => column.length === 0)).toBe(false);
     expect(updates.some(([column]) => column === "U" || column === "V")).toBe(false);
   });
@@ -110,7 +148,7 @@ describe("Google Sheets ticket adapter", () => {
     const actor = await repo.getEmployeeByEmail("it@thelatincenter.org");
     const ticket = (await repo.listTickets())[0];
 
-    await expect(repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-no-state", status: "RESOLVED", completedBy: "Duane" }, actor!))
+    await expect(repo.updateTicket(ticket.ticketUid, { expectedVersion: ticket.version, operationUid: "op-no-state", status: "RESOLVED", completedBy: "Duane", resolutionNotes: "Fixed" }, actor!))
       .rejects.toThrow("The TICKETS sheet is missing a required header.");
     expect(updateRow).not.toHaveBeenCalled();
   });
