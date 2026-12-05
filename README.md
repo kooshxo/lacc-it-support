@@ -12,7 +12,7 @@ The completion editor writes the existing sheet fields: technician/staff name, r
 
 ## Staff access
 
-Google OAuth is restricted to the configured IT staff allowlist (currently Duane and Dominic). The app does not use service-account keys. Configure the OAuth client and allowlist through Vercel environment variables; never commit credentials or tokens.
+IT staff sign in through the shared credentials configured in Vercel. The username is configuration; the password is stored only as a salted scrypt hash in the `IT_SHARED_PASSWORD_HASH` Secret. Generate the hash with `node scripts/generate-shared-it-login-hash.mjs`; do not store the raw password in the repository or a local environment file. Login attempts are throttled in SQL by a keyed hash of the client address.
 
 ## Local verification
 
@@ -57,11 +57,11 @@ pnpm test
 pnpm build
 ```
 
-Fixture mode is for local development only. Production must use the Google Sheets backend and configured OAuth credentials. See [DEPLOYMENT.md](./DEPLOYMENT.md) and [SECURITY.md](./SECURITY.md).
+Fixture mode is for local development only. Production must use the configured SQL backend, shared IT credentials, and required migrations. See [DEPLOYMENT.md](./DEPLOYMENT.md) and [SECURITY.md](./SECURITY.md).
 
 ## Configuration
 
-Required values are documented in `.env.example`. Typical production values include the Google OAuth client ID/secret, redirect URI, allowed staff emails, spreadsheet ID, and sheet/tab mapping. Keep `.env.local` out of version control and configure production values in Vercel’s encrypted environment settings.
+Required values are documented in `.env.example`. Production sign-in uses `AUTH_SECRET`, `IT_SHARED_USERNAME`, and the Secret `IT_SHARED_PASSWORD_HASH`. Keep passwords and hashes in Vercel Secrets, never in source control.
 
 ## Project documentation
 
@@ -116,6 +116,36 @@ Saving Resolved writes K=`Yes`, O=`YYYY-MM-DD`, P=`TRUE`, R=`<logged-in staff na
 
 ### Security and collaboration model
 
-Production access is Google OAuth with the IT allowlist. Secrets stay in Vercel environment variables. The GitHub `main` branch is intended to be protected with pull-request review and status checks; collaborators should work on branches and open PRs for review. Vercel is connected to this repository so approved pushes can deploy through the project’s normal integration.
+Production access uses the shared IT credential and SQL-backed attempt throttling. Secrets stay in Vercel environment variables. The GitHub `main` branch is intended to be protected with pull-request review and status checks; collaborators should work on branches and open PRs for review. Vercel is connected to this repository so approved pushes can deploy through the project’s normal integration.
 
 On the free plan, GitHub cannot enforce branch protection on this private personal repository. The repository therefore includes `.github/workflows/auto-pr.yml`: every push to a non-`main` branch opens one review PR automatically (and later pushes update that same PR). Production remains the `main` branch; review and merge are still manual. A GitHub Team/Enterprise organization can replace this workflow with enforced branch protection and required approvals.
+
+## SQL + Microsoft employee intake (opt-in branch)
+
+See [SQL-CUTOVER.md](./SQL-CUTOVER.md) for staging, identity setup and migration prerequisites. `DATA_BACKEND=sql` uses PostgreSQL for both intake and the staff dashboard. This is not yet activated in production.
+
+
+## Automation integration and local role preview
+
+The automation integration is based on the exact recovered Production commit `4b98470e7d30ee2c40eef400597d9194e16a5a5f`. See [recovery evidence](docs/automation/RECOVERY.md), [architecture](docs/automation/architecture.md), [security](docs/automation/security.md), and [deployment notes](docs/automation/deployment.md). Existing ticketing, inventory, agreements and IT operations remain available.
+
+For initial testing without OAuth, run from a clean worktree with no `.env` files:
+
+```sh
+pnpm install --frozen-lockfile
+# Build the sibling worker once if its Release output is absent.
+dotnet build ../LACC.Exchange.Automation/LACC.Exchange.Worker/LACC.Exchange.Worker.csproj --configuration Release
+pnpm preview:roles
+```
+
+Requires .NET 10, PostgreSQL 17 binaries, and Node.js 24 or newer. On Apple Silicon the launcher defaults to Homebrew's PostgreSQL 17 binary directory; otherwise set `PG_BINDIR` to the directory containing `initdb`, `pg_ctl`, and `createdb`. Set `LACC_WORKER_ROOT` only when the worker is not in the sibling directory. The launcher refuses hosted/Production runtimes, occupied ports, or environment files. It starts an isolated, socket-only local PostgreSQL cluster, synthetic users/tickets, three loopback web instances, and the fake worker in `Development` with an empty isolated home/config directory (no access to your real user secrets). It inherits no service credentials. The database directory is retained when stopped; each launch creates a fresh cluster.
+
+| Role | Local URL | Initial test |
+| --- | --- | --- |
+| Technician | http://localhost:3111/automation | Inspect the ticket inbox; provisioning submission is denied. |
+| Admin | http://localhost:3112/automation | Submit an onboarding request and copy its job ID. |
+| Super Admin | http://localhost:3113/automation | Review that Admin's pending request and approve it. |
+
+Return to the Admin tab and check the job ID until `COMPLETED` and `SIMULATION_ONLY` appear. Every AD, Exchange, cardholder and badge step is simulated. Use `localhost` links as shown; the development server canonicalizes request URLs to that hostname. The instances bind only to loopback. Stop with Ctrl+C. Never use this fixture identity mechanism on Vercel.
+
+`pnpm test:roles` runs this real browser → portal → local PostgreSQL → fake .NET worker flow, including a lost-response retry. Install Chromium once with `pnpm exec playwright install chromium`. Hosted Preview still uses the existing isolated `lacc-unified-preview` Neon database and the dedicated synthetic spreadsheet; it requires Preview-scoped connections and individual OAuth accounts configured directly in Vercel. This local preview does not contact either hosted data source.
