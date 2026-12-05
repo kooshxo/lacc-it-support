@@ -162,6 +162,7 @@ try {
   await pool.query(await readFile(path.join(root, "db/migrations/0002_onboarding_automation_link.sql"), "utf8"));
   await pool.query(await readFile(path.join(root, "db/migrations/0003_execution_mode.sql"), "utf8"));
   await pool.query(await readFile(path.join(root, "db/migrations/0004_infrastructure_documents.sql"), "utf8"));
+  await pool.query(await readFile(path.join(root, "db/migrations/0005_role_authorized_execution.sql"), "utf8"));
   const infrastructurePreview = JSON.parse(
     await readFile(path.join(root, "tests/fixtures/infrastructure-preview.json"), "utf8"),
   );

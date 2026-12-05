@@ -51,6 +51,7 @@ export const automationJobRequestSchema = z.discriminatedUnion("jobType", [
       parameters: z
         .object({
           employee: employeeParameters,
+          createAdAccount: z.boolean().default(true),
           createMailbox: z.boolean(),
           createCardholder: z.boolean(),
           printBadge: z.boolean(),
@@ -59,7 +60,15 @@ export const automationJobRequestSchema = z.discriminatedUnion("jobType", [
         .refine((parameters) => !parameters.printBadge || parameters.createCardholder, {
           message: "Badge printing requires cardholder creation in the same onboarding request.",
           path: ["printBadge"],
-        }),
+        })
+        .refine(
+          (parameters) =>
+            parameters.createAdAccount ||
+            parameters.createMailbox ||
+            parameters.createCardholder ||
+            parameters.printBadge,
+          { message: "An onboarding request must select at least one operation." },
+        ),
     })
     .strict(),
 ]);
@@ -69,5 +78,25 @@ export const automationJobDecisionSchema = z
   .strict();
 
 export type AutomationJobRequest = z.infer<typeof automationJobRequestSchema>;
+
+export function automationOperations(request: AutomationJobRequest): string[] {
+  switch (request.jobType) {
+    case "AD_ACCOUNT_CREATE":
+      return ["AD_ACCOUNT_CREATE"];
+    case "EXCHANGE_MAILBOX_ENABLE":
+      return ["EXCHANGE_MAILBOX_ENABLE"];
+    case "IDFLOW_CARDHOLDER_CREATE":
+      return ["IDFLOW_CARDHOLDER_CREATE"];
+    case "IDFLOW_BADGE_PRINT":
+      return ["IDFLOW_BADGE_PRINT"];
+    case "EMPLOYEE_ONBOARDING":
+      return [
+        ...(request.parameters.createAdAccount ? ["AD_ACCOUNT_CREATE"] : []),
+        ...(request.parameters.createMailbox ? ["EXCHANGE_MAILBOX_ENABLE"] : []),
+        ...(request.parameters.createCardholder ? ["IDFLOW_CARDHOLDER_CREATE"] : []),
+        ...(request.parameters.printBadge ? ["IDFLOW_BADGE_PRINT"] : []),
+      ];
+  }
+}
 
 export { isSupportedAutomationJobType } from "./automation-capabilities";

@@ -48,7 +48,7 @@ describe("automation API request boundaries", () => {
       job: {
         id: "00000000-0000-4000-8000-000000000002",
         jobType: "EXCHANGE_MAILBOX_ENABLE",
-        status: "PENDING_APPROVAL",
+        status: "QUEUED",
         attemptCount: 0,
         createdAt: new Date().toISOString(),
         executionMode: "SIMULATION_ONLY",

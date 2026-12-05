@@ -3,6 +3,8 @@ import {
   canApproveSensitiveJob,
   canManageApplicationRoles,
   canSubmitProvisioningJobs,
+  canSubmitAutomationOperations,
+  requiresIndependentApproval,
 } from "@/lib/domain/automation-authorization";
 import { roleFromLegacyAssignment, roles, type Employee } from "@/lib/domain/models";
 
@@ -31,10 +33,57 @@ describe("application roles", () => {
 });
 
 describe("automation authorization", () => {
-  it("allows admins to submit provisioning jobs but not technicians", () => {
-    expect(canSubmitProvisioningJobs(actor("TECHNICIAN"))).toBe(false);
+  it("allows technicians to submit supported cardholder and badge operations", () => {
+    expect(canSubmitProvisioningJobs(actor("TECHNICIAN"))).toBe(true);
+    expect(canSubmitAutomationOperations(actor("TECHNICIAN"), ["IDFLOW_CARDHOLDER_CREATE"])).toBe(true);
+    expect(canSubmitAutomationOperations(actor("TECHNICIAN"), ["IDFLOW_BADGE_PRINT"])).toBe(true);
+    expect(canSubmitAutomationOperations(actor("TECHNICIAN"), ["AD_ACCOUNT_CREATE"])).toBe(false);
+    expect(canSubmitAutomationOperations(actor("TECHNICIAN"), ["EXCHANGE_MAILBOX_ENABLE"])).toBe(false);
+  });
+
+  it("authorizes every selected onboarding component independently", () => {
+    expect(canSubmitAutomationOperations(actor("TECHNICIAN"), ["IDFLOW_CARDHOLDER_CREATE", "IDFLOW_BADGE_PRINT"])).toBe(
+      true,
+    );
+    expect(canSubmitAutomationOperations(actor("TECHNICIAN"), ["IDFLOW_CARDHOLDER_CREATE", "AD_ACCOUNT_CREATE"])).toBe(
+      false,
+    );
+    expect(
+      canSubmitAutomationOperations(actor("ADMIN"), [
+        "AD_ACCOUNT_CREATE",
+        "EXCHANGE_MAILBOX_ENABLE",
+        "IDFLOW_CARDHOLDER_CREATE",
+      ]),
+    ).toBe(true);
+    expect(
+      canSubmitAutomationOperations(actor("SUPER_ADMIN"), [
+        "AD_ACCOUNT_CREATE",
+        "EXCHANGE_MAILBOX_ENABLE",
+        "IDFLOW_BADGE_PRINT",
+      ]),
+    ).toBe(true);
+    expect(canSubmitAutomationOperations(actor("SUPER_ADMIN"), [])).toBe(false);
+  });
+
+  it("requires independent approval only for privileged sensitive and destructive operations", () => {
+    expect(requiresIndependentApproval("ADMIN", "FEENICS_ACCESS")).toBe(true);
+    expect(requiresIndependentApproval("ADMIN", "CF4K_PIN_MANAGEMENT")).toBe(true);
+    expect(requiresIndependentApproval("ADMIN", "CF4K_ACCESS_MANAGEMENT")).toBe(true);
+    expect(requiresIndependentApproval("ADMIN", "DESTRUCTIVE_OPERATION")).toBe(true);
+    expect(requiresIndependentApproval("SUPER_ADMIN", "FEENICS_ACCESS")).toBe(false);
+    expect(requiresIndependentApproval("SUPER_ADMIN", "CF4K_PIN_MANAGEMENT")).toBe(false);
+    expect(requiresIndependentApproval("SUPER_ADMIN", "CF4K_ACCESS_MANAGEMENT")).toBe(false);
+    expect(requiresIndependentApproval("SUPER_ADMIN", "DESTRUCTIVE_OPERATION")).toBe(true);
+    expect(requiresIndependentApproval("TECHNICIAN", "DESTRUCTIVE_OPERATION")).toBe(true);
+  });
+
+  it("allows admins and super admins to submit AD, Exchange, and ID Flow operations", () => {
     expect(canSubmitProvisioningJobs(actor("ADMIN"))).toBe(true);
     expect(canSubmitProvisioningJobs(actor("SUPER_ADMIN"))).toBe(true);
+    expect(canSubmitAutomationOperations(actor("ADMIN"), ["AD_ACCOUNT_CREATE", "EXCHANGE_MAILBOX_ENABLE"])).toBe(true);
+    expect(canSubmitAutomationOperations(actor("ADMIN"), ["IDFLOW_CARDHOLDER_CREATE", "IDFLOW_BADGE_PRINT"])).toBe(
+      true,
+    );
   });
 
   it("limits approval and role management to a different super admin", () => {

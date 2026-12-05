@@ -86,6 +86,54 @@ describe("automation PostgreSQL constraints", () => {
     ).rejects.toMatchObject({ message: expect.stringContaining("Invalid automation job status transition") });
   });
 
+  it("authorizes direct execution per selected onboarding component in PostgreSQL", async () => {
+    const technicianId = randomUUID();
+    await pool.query(
+      "INSERT INTO application_users (id, entra_tenant_id, entra_object_id, email, display_name, role) VALUES ($1, $2, $3, $4, 'Technician', 'TECHNICIAN')",
+      [technicianId, tenantId, randomUUID(), `technician-${technicianId}@example.test`],
+    );
+    const cardholderJobId = randomUUID();
+    await pool.query(
+      "INSERT INTO automation_jobs (id, job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required) VALUES ($1, 'IDFLOW_CARDHOLDER_CREATE', 'QUEUED', $2, $3, '{}'::jsonb, $4, false)",
+      [cardholderJobId, technicianId, randomUUID(), "f".repeat(64)],
+    );
+
+    await expect(
+      pool.query(
+        "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required) VALUES ('AD_ACCOUNT_CREATE', 'QUEUED', $1, $2, '{}'::jsonb, $3, false)",
+        [technicianId, randomUUID(), "a".repeat(64)],
+      ),
+    ).rejects.toMatchObject({ message: expect.stringContaining("authorized for every selected operation") });
+
+    await expect(
+      pool.query(
+        "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required) VALUES ('EMPLOYEE_ONBOARDING', 'QUEUED', $1, $2, $3, $4, false)",
+        [
+          technicianId,
+          randomUUID(),
+          { createAdAccount: true, createMailbox: false, createCardholder: true, printBadge: true },
+          "b".repeat(64),
+        ],
+      ),
+    ).rejects.toMatchObject({ message: expect.stringContaining("authorized for every selected operation") });
+
+    await pool.query(
+      "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required) VALUES ('EMPLOYEE_ONBOARDING', 'QUEUED', $1, $2, $3, $4, false)",
+      [
+        technicianId,
+        randomUUID(),
+        { createAdAccount: false, createMailbox: false, createCardholder: true, printBadge: true },
+        "c".repeat(64),
+      ],
+    );
+  });
+
+  it("does not allow a pending approval requirement to be removed", async () => {
+    await expect(
+      pool.query("UPDATE automation_jobs SET approval_required = false, status = 'QUEUED' WHERE id = $1", [jobId]),
+    ).rejects.toMatchObject({ message: expect.stringContaining("immutable") });
+  });
+
   it("rejects changes to immutable job fields and unauthorized approval", async () => {
     await expect(
       pool.query("UPDATE automation_jobs SET payload = $2 WHERE id = $1", [jobId, { mailbox: "changed@example.test" }]),

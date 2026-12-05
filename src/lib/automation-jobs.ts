@@ -1,8 +1,8 @@
 import "server-only";
-import { canSubmitProvisioningJobs } from "@/lib/domain/automation-authorization";
+import { canSubmitAutomationOperations, requiresIndependentApproval } from "@/lib/domain/automation-authorization";
 import type { Employee } from "@/lib/domain/models";
 import { hashAutomationJob } from "./automation-job-hash";
-import { isSupportedAutomationJobType, type AutomationJobRequest } from "./automation-payload";
+import { automationOperations, isSupportedAutomationJobType, type AutomationJobRequest } from "./automation-payload";
 import { getPool } from "./postgres";
 
 interface JobRow {
@@ -44,23 +44,20 @@ export type DecideAutomationJobResult =
   | { kind: "unsupported" };
 
 function initialStepKeys(request: AutomationJobRequest): string[] {
-  switch (request.jobType) {
-    case "AD_ACCOUNT_CREATE":
-      return ["ad-account"];
-    case "EXCHANGE_MAILBOX_ENABLE":
-      return ["exchange-mailbox"];
-    case "IDFLOW_CARDHOLDER_CREATE":
-      return ["idflow-cardholder"];
-    case "IDFLOW_BADGE_PRINT":
-      return ["idflow-badge-print"];
-    case "EMPLOYEE_ONBOARDING":
-      return [
-        "ad-account",
-        ...(request.parameters.createMailbox ? ["exchange-mailbox"] : []),
-        ...(request.parameters.createCardholder ? ["idflow-cardholder"] : []),
-        ...(request.parameters.printBadge ? ["idflow-badge-print"] : []),
-      ];
-  }
+  return automationOperations(request).map((operation) => {
+    switch (operation) {
+      case "AD_ACCOUNT_CREATE":
+        return "ad-account";
+      case "EXCHANGE_MAILBOX_ENABLE":
+        return "exchange-mailbox";
+      case "IDFLOW_CARDHOLDER_CREATE":
+        return "idflow-cardholder";
+      case "IDFLOW_BADGE_PRINT":
+        return "idflow-badge-print";
+      default:
+        throw new Error("The automation operation has no worker step mapping.");
+    }
+  });
 }
 
 function toJobStatus(row: JobRow): AutomationJobStatus {
@@ -80,8 +77,9 @@ export async function submitAutomationJob(
   idempotencyKey: string,
   sourceOnboardingRequestId?: string,
 ): Promise<SubmitAutomationJobResult> {
+  const operations = automationOperations(request);
   if (
-    !canSubmitProvisioningJobs(actor) ||
+    !canSubmitAutomationOperations(actor, operations) ||
     !actor.applicationUserId ||
     idempotencyKey.length < 1 ||
     idempotencyKey.length > 200
@@ -99,6 +97,9 @@ export async function submitAutomationJob(
         (request.parameters.createCardholder || request.parameters.printBadge)))
   )
     return { kind: "forbidden" };
+  const approvalRequired = operations.some((operation) =>
+    requiresIndependentApproval(actor.role as "TECHNICIAN" | "ADMIN" | "SUPER_ADMIN", operation),
+  );
   const payloadHash = hashAutomationJob(request.jobType, request.parameters);
   const client = await getPool().connect();
   try {
@@ -142,8 +143,17 @@ export async function submitAutomationJob(
       }
     }
     const inserted = await client.query<JobRow>(
-      "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode) VALUES ($1, 'PENDING_APPROVAL', $2, $3, $4, $5, $6) ON CONFLICT (requester_id, idempotency_key) DO NOTHING RETURNING id, job_type, status, payload_sha256, execution_mode, attempt_count, created_at",
-      [request.jobType, actor.applicationUserId, idempotencyKey, request.parameters, payloadHash, executionMode],
+      "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ($1, $2, $3, $4, $5, $6, $7, $8) ON CONFLICT (requester_id, idempotency_key) DO NOTHING RETURNING id, job_type, status, payload_sha256, execution_mode, attempt_count, created_at",
+      [
+        request.jobType,
+        approvalRequired ? "PENDING_APPROVAL" : "QUEUED",
+        actor.applicationUserId,
+        idempotencyKey,
+        request.parameters,
+        payloadHash,
+        executionMode,
+        approvalRequired,
+      ],
     );
 
     if (!inserted.rows[0]) {
@@ -177,17 +187,29 @@ export async function submitAutomationJob(
         [job.id, sourceOnboardingRequestId],
       );
     }
-    await client.query(
-      "INSERT INTO automation_approvals (job_id, job_type, requester_id, status, payload_sha256) VALUES ($1, $2, $3, 'PENDING', $4)",
-      [job.id, job.job_type, actor.applicationUserId, payloadHash],
-    );
+    if (approvalRequired) {
+      await client.query(
+        "INSERT INTO automation_approvals (job_id, job_type, requester_id, status, payload_sha256) VALUES ($1, $2, $3, 'PENDING', $4)",
+        [job.id, job.job_type, actor.applicationUserId, payloadHash],
+      );
+    }
     await client.query(
       "INSERT INTO automation_job_steps (job_id, step_key, status) SELECT $1, step_key, 'PENDING' FROM unnest($2::text[]) AS step_key",
       [job.id, initialStepKeys(request)],
     );
     await client.query(
       "INSERT INTO automation_audit_events (job_id, actor_id, event_type, details) VALUES ($1, $2, 'JOB_SUBMITTED', $3)",
-      [job.id, actor.applicationUserId, { jobType: job.job_type, payloadSha256: payloadHash, executionMode }],
+      [
+        job.id,
+        actor.applicationUserId,
+        {
+          jobType: job.job_type,
+          payloadSha256: payloadHash,
+          executionMode,
+          approvalRequired,
+          authorizedRole: actor.role,
+        },
+      ],
     );
     await client.query("COMMIT");
     return { kind: "created", job: toJobStatus({ ...job, payload: request.parameters }) };

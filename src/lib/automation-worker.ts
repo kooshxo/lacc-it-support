@@ -15,7 +15,8 @@ export interface ClaimedAutomationJob {
   executionMode: "Simulation" | "WindowsLab";
   payload: Record<string, unknown>;
   requesterId: string;
-  approverId: string;
+  approvalRequired: boolean;
+  approverId: string | null;
   createdAt: string;
   attemptCount: number;
   leaseToken: string;
@@ -132,7 +133,7 @@ export async function claimNextAutomationJob(
     }
 
     const selected = await client.query<{ id: string }>(
-      "SELECT id FROM automation_jobs WHERE execution_mode = $2 AND status = 'QUEUED' AND available_at <= now() AND job_type = ANY($1::text[]) AND (job_type <> 'EMPLOYEE_ONBOARDING' OR ('AD_ACCOUNT_CREATE' = ANY($1::text[]) AND (NOT COALESCE((payload->>'createMailbox')::boolean, false) OR 'EXCHANGE_MAILBOX_ENABLE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createCardholder')::boolean, false) OR 'IDFLOW_CARDHOLDER_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'printBadge')::boolean, false) OR 'IDFLOW_BADGE_PRINT' = ANY($1::text[])))) ORDER BY available_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+      "SELECT id FROM automation_jobs WHERE execution_mode = $2 AND status = 'QUEUED' AND available_at <= now() AND job_type = ANY($1::text[]) AND automation_job_requester_authorized(job_type, payload, requester_id, approval_required) AND (job_type <> 'EMPLOYEE_ONBOARDING' OR ((NOT COALESCE((payload->>'createAdAccount')::boolean, true) OR 'AD_ACCOUNT_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createMailbox')::boolean, false) OR 'EXCHANGE_MAILBOX_ENABLE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createCardholder')::boolean, false) OR 'IDFLOW_CARDHOLDER_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'printBadge')::boolean, false) OR 'IDFLOW_BADGE_PRINT' = ANY($1::text[])))) ORDER BY available_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1",
       [capabilities, executionMode],
     );
     const jobId = selected.rows[0]?.id;
@@ -148,18 +149,22 @@ export async function claimNextAutomationJob(
       requester_id: string;
       created_at: Date;
       attempt_count: number;
+      approval_required: boolean;
       lease_token: string;
       lease_expires_at: Date;
     }>(
-      "UPDATE automation_jobs SET status = 'RUNNING', attempt_count = attempt_count + 1, lease_worker_id = $2, lease_token = gen_random_uuid(), lease_expires_at = clock_timestamp() + ($3 * interval '1 second'), updated_at = now() WHERE id = $1 RETURNING id, job_type, payload, requester_id, created_at, attempt_count, lease_token, lease_expires_at",
+      "UPDATE automation_jobs SET status = 'RUNNING', attempt_count = attempt_count + 1, lease_worker_id = $2, lease_token = gen_random_uuid(), lease_expires_at = clock_timestamp() + ($3 * interval '1 second'), updated_at = now() WHERE id = $1 RETURNING id, job_type, payload, requester_id, created_at, attempt_count, lease_token, lease_expires_at, approval_required",
       [jobId, worker.workerId, jobLeaseDurationSeconds],
     );
     const job = claimed.rows[0];
-    const approval = await client.query<{ approver_id: string }>(
-      "SELECT approver_id FROM automation_approvals WHERE job_id = $1 AND status = 'APPROVED'",
-      [jobId],
-    );
-    if (!approval.rows[0]?.approver_id) throw new Error("The approved job has no approver identity.");
+    const approval = job.approval_required
+      ? await client.query<{ approver_id: string }>(
+          "SELECT approver_id FROM automation_approvals WHERE job_id = $1 AND status = 'APPROVED'",
+          [jobId],
+        )
+      : null;
+    if (job.approval_required && !approval?.rows[0]?.approver_id)
+      throw new Error("The approved job has no approver identity.");
 
     await client.query("INSERT INTO automation_job_attempts (job_id, attempt_number, worker_id) VALUES ($1, $2, $3)", [
       job.id,
@@ -199,7 +204,8 @@ export async function claimNextAutomationJob(
       executionMode: executionMode as "Simulation" | "WindowsLab",
       payload: job.payload,
       requesterId: job.requester_id,
-      approverId: approval.rows[0].approver_id,
+      approvalRequired: job.approval_required,
+      approverId: approval?.rows[0]?.approver_id ?? null,
       createdAt: job.created_at.toISOString(),
       attemptCount: job.attempt_count,
       leaseToken: job.lease_token,

@@ -4,6 +4,8 @@ import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { canExecuteOperation } from "@/lib/domain/automation-authorization";
+import type { Employee } from "@/lib/domain/models";
 
 const operations = [
   ["EMPLOYEE_ONBOARDING", "Employee onboarding"],
@@ -15,10 +17,12 @@ const operations = [
 
 export function AutomationRequest({
   maySubmit,
+  role,
   windowsLab = false,
   sourceRequest,
 }: {
   maySubmit: boolean;
+  role: Employee["role"];
   windowsLab?: boolean;
   sourceRequest?: { id: string; givenName: string; surname: string; email: string };
 }) {
@@ -28,7 +32,11 @@ export function AutomationRequest({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [createCardholder, setCreateCardholder] = useState(!windowsLab);
+  const [printBadge, setPrintBadge] = useState(!windowsLab);
   const employeeFields = operation === "EMPLOYEE_ONBOARDING" || operation === "AD_ACCOUNT_CREATE";
+  const canCreateDirectoryAccount = canExecuteOperation(role, "AD_ACCOUNT_CREATE");
+  const canCreateMailbox = canExecuteOperation(role, "EXCHANGE_MAILBOX_ENABLE");
 
   async function readStatus(response: Response) {
     const body = await response.json();
@@ -56,6 +64,7 @@ export function AutomationRequest({
         ? {
             employee,
             createMailbox: values.has("mailbox"),
+            createAdAccount: values.has("adAccount"),
             createCardholder: values.has("cardholder"),
             printBadge: values.has("printBadge"),
           }
@@ -112,6 +121,10 @@ export function AutomationRequest({
             <CardTitle>New provisioning request</CardTitle>
           </CardHeader>
           <CardContent>
+            <p className="mb-4 text-sm text-muted-foreground">
+              Employee onboarding combines only the operations you select. Each operation is checked against your role
+              separately.
+            </p>
             <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
               <label className="grid gap-2 text-sm sm:col-span-2">
                 Operation
@@ -121,7 +134,11 @@ export function AutomationRequest({
                   onChange={(event) => setOperation(event.target.value)}
                 >
                   {operations
-                    .filter(([value]) => !windowsLab || !value.startsWith("IDFLOW_"))
+                    .filter(([value]) =>
+                      value === "EMPLOYEE_ONBOARDING"
+                        ? true
+                        : canExecuteOperation(role, value) && (!windowsLab || !value.startsWith("IDFLOW_")),
+                    )
                     .map(([value, label]) => (
                       <option key={value} value={value}>
                         {label}
@@ -172,22 +189,45 @@ export function AutomationRequest({
               )}
               {windowsLab && (
                 <p className="text-sm text-muted-foreground sm:col-span-2">
-                  Windows lab execution requires independent approval. Directory accounts remain disabled pending
-                  approved activation. ID Flow is unavailable.
+                  This environment runs in WindowsLab mode. Requests can affect connected systems; ID Flow is
+                  unavailable.
                 </p>
               )}
               {operation === "EMPLOYEE_ONBOARDING" && (
                 <div className="space-y-3 sm:col-span-2">
+                  {canCreateDirectoryAccount && (
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" name="adAccount" defaultChecked />
+                      Create directory account
+                    </label>
+                  )}
+                  {canCreateMailbox && (
+                    <label className="flex items-center gap-2">
+                      <input type="checkbox" name="mailbox" defaultChecked />
+                      Create mailbox
+                    </label>
+                  )}
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" name="mailbox" defaultChecked />
-                    Create mailbox
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input type="checkbox" name="cardholder" defaultChecked={!windowsLab} disabled={windowsLab} />
+                    <input
+                      type="checkbox"
+                      name="cardholder"
+                      checked={createCardholder}
+                      onChange={(event) => {
+                        setCreateCardholder(event.target.checked);
+                        if (!event.target.checked) setPrintBadge(false);
+                      }}
+                      disabled={windowsLab}
+                    />
                     Create cardholder
                   </label>
                   <label className="flex items-center gap-2">
-                    <input type="checkbox" name="printBadge" defaultChecked={!windowsLab} disabled={windowsLab} />
+                    <input
+                      type="checkbox"
+                      name="printBadge"
+                      checked={printBadge}
+                      onChange={(event) => setPrintBadge(event.target.checked)}
+                      disabled={windowsLab || !createCardholder}
+                    />
                     Print badge (requires cardholder creation)
                   </label>
                 </div>

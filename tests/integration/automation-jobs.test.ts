@@ -6,7 +6,7 @@ import {
   listPendingAutomationJobs,
   submitAutomationJob,
 } from "@/lib/automation-jobs";
-import { automationJobRequestSchema } from "@/lib/automation-payload";
+import { automationJobRequestSchema, automationOperations } from "@/lib/automation-payload";
 import { hashAutomationJob } from "@/lib/automation-job-hash";
 import type { Employee } from "@/lib/domain/models";
 import { getPool } from "@/lib/postgres";
@@ -40,6 +40,33 @@ const superAdmin: Employee = {
   role: "SUPER_ADMIN",
 };
 
+async function createApprovalRequiredJob(
+  request: ReturnType<typeof automationJobRequestSchema.parse>,
+  requester: Employee = admin,
+) {
+  const id = randomUUID();
+  const payloadSha256 = hashAutomationJob(request.jobType, request.parameters);
+  await getPool().query(
+    "INSERT INTO automation_jobs (id, job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required) VALUES ($1, $2, 'PENDING_APPROVAL', $3, $4, $5, $6, true)",
+    [id, request.jobType, requester.applicationUserId, randomUUID(), request.parameters, payloadSha256],
+  );
+  await getPool().query(
+    "INSERT INTO automation_approvals (job_id, job_type, requester_id, status, payload_sha256) VALUES ($1, $2, $3, 'PENDING', $4)",
+    [id, request.jobType, requester.applicationUserId, payloadSha256],
+  );
+  const stepByOperation: Record<string, string> = {
+    AD_ACCOUNT_CREATE: "ad-account",
+    EXCHANGE_MAILBOX_ENABLE: "exchange-mailbox",
+    IDFLOW_CARDHOLDER_CREATE: "idflow-cardholder",
+    IDFLOW_BADGE_PRINT: "idflow-badge-print",
+  };
+  await getPool().query(
+    "INSERT INTO automation_job_steps (job_id, step_key, status) SELECT $1, step_key, 'PENDING' FROM unnest($2::text[]) AS step_key",
+    [id, automationOperations(request).map((operation) => stepByOperation[operation])],
+  );
+  return id;
+}
+
 describe("automation job submission", () => {
   beforeAll(async () => {
     await getPool().query(
@@ -65,7 +92,49 @@ describe("automation job submission", () => {
     );
   });
 
-  it("creates an approval-bound job and replays an identical request", async () => {
+  it("queues each role-authorized non-destructive operation without creating an approval", async () => {
+    const request = automationJobRequestSchema.parse({
+      jobType: "IDFLOW_CARDHOLDER_CREATE",
+      parameters: { staffName: "QA Simulation", department: "Testing", title: "Synthetic" },
+    });
+    const result = await submitAutomationJob(technician, request, randomUUID());
+    expect(result.kind).toBe("created");
+    if (result.kind !== "created") return;
+    expect(result.job.status).toBe("QUEUED");
+    const [job, approval, steps] = await Promise.all([
+      getPool().query("SELECT approval_required FROM automation_jobs WHERE id = $1", [result.job.id]),
+      getPool().query("SELECT id FROM automation_approvals WHERE job_id = $1", [result.job.id]),
+      getPool().query("SELECT step_key FROM automation_job_steps WHERE job_id = $1", [result.job.id]),
+    ]);
+    expect(job.rows[0]?.approval_required).toBe(false);
+    expect(approval.rows).toHaveLength(0);
+    expect(steps.rows).toEqual([{ step_key: "idflow-cardholder" }]);
+  });
+
+  it("rejects technician onboarding plans that include unauthorized directory operations", async () => {
+    const request = automationJobRequestSchema.parse({
+      jobType: "EMPLOYEE_ONBOARDING",
+      parameters: {
+        employee: {
+          givenName: "QA",
+          surname: "Simulation",
+          displayName: "QA Simulation",
+          samAccountName: "qa-sim",
+          userPrincipalName: "qa-sim@example.test",
+          email: "qa-sim@example.test",
+          department: "Testing",
+          title: "Synthetic",
+        },
+        createAdAccount: true,
+        createMailbox: false,
+        createCardholder: true,
+        printBadge: true,
+      },
+    });
+    await expect(submitAutomationJob(technician, request, randomUUID())).resolves.toEqual({ kind: "forbidden" });
+  });
+
+  it("queues an authorized operation without approval and replays it idempotently", async () => {
     const request = automationJobRequestSchema.parse({
       jobType: "EXCHANGE_MAILBOX_ENABLE",
       parameters: { userPrincipalName: "new.staff@example.test" },
@@ -74,19 +143,13 @@ describe("automation job submission", () => {
     const first = await submitAutomationJob(admin, request, key);
     expect(first.kind).toBe("created");
     if (first.kind !== "created") return;
-    expect(first.job.status).toBe("PENDING_APPROVAL");
+    expect(first.job.status).toBe("QUEUED");
     const replay = await submitAutomationJob(admin, request, key);
-    expect(replay).toMatchObject({ kind: "replayed", job: { id: first.job.id, status: "PENDING_APPROVAL" } });
-    const approval = await getPool().query(
-      "SELECT status, job_type, requester_id, payload_sha256 FROM automation_approvals WHERE job_id = $1",
-      [first.job.id],
-    );
-    expect(approval.rows[0]).toMatchObject({
-      status: "PENDING",
-      job_type: request.jobType,
-      requester_id: adminId,
-      payload_sha256: hashAutomationJob(request.jobType, request.parameters),
-    });
+    expect(replay).toMatchObject({ kind: "replayed", job: { id: first.job.id, status: "QUEUED" } });
+    const job = await getPool().query("SELECT approval_required FROM automation_jobs WHERE id = $1", [first.job.id]);
+    expect(job.rows[0]?.approval_required).toBe(false);
+    const approval = await getPool().query("SELECT id FROM automation_approvals WHERE job_id = $1", [first.job.id]);
+    expect(approval.rows).toEqual([]);
     const audit = await getPool().query("SELECT event_type FROM automation_audit_events WHERE job_id = $1", [
       first.job.id,
     ]);
@@ -124,7 +187,7 @@ describe("automation job submission", () => {
     expect(new Set(ids).size).toBe(1);
     expect(results.map((result) => result.kind).sort()).toEqual(["created", "replayed"]);
     const jobId = ids[0];
-    await expect(getAutomationJobStatus(admin, jobId)).resolves.toMatchObject({ status: "PENDING_APPROVAL" });
+    await expect(getAutomationJobStatus(admin, jobId)).resolves.toMatchObject({ status: "QUEUED" });
     await expect(getAutomationJobStatus(technician, jobId)).resolves.toBeNull();
     await expect(getAutomationJobStatus(superAdmin, jobId)).resolves.toMatchObject({ id: jobId });
   });
@@ -134,50 +197,49 @@ describe("automation job submission", () => {
       jobType: "EXCHANGE_MAILBOX_ENABLE",
       parameters: { userPrincipalName: "approval@example.test" },
     });
-    const submission = await submitAutomationJob(admin, request, randomUUID());
-    if (submission.kind !== "created") throw new Error("Expected a new job.");
+    const jobId = await createApprovalRequiredJob(request);
 
-    await expect(decideAutomationJob(technician, submission.job.id, "APPROVED")).resolves.toEqual({
+    await expect(decideAutomationJob(technician, jobId, "APPROVED")).resolves.toEqual({
       kind: "forbidden",
     });
-    await expect(decideAutomationJob(admin, submission.job.id, "APPROVED")).resolves.toEqual({
+    await expect(decideAutomationJob(admin, jobId, "APPROVED")).resolves.toEqual({
       kind: "forbidden",
     });
-    await expect(decideAutomationJob(superAdmin, submission.job.id, "APPROVED", "Reviewed")).resolves.toMatchObject({
+    await expect(decideAutomationJob(superAdmin, jobId, "APPROVED", "Reviewed")).resolves.toMatchObject({
       kind: "decided",
-      job: { id: submission.job.id, status: "QUEUED" },
+      job: { id: jobId, status: "QUEUED" },
     });
 
     const events = await getPool().query(
       "SELECT event_type, actor_id FROM automation_audit_events WHERE job_id = $1 ORDER BY id",
-      [submission.job.id],
+      [jobId],
     );
-    expect(events.rows.map((row) => row.event_type)).toEqual(["JOB_SUBMITTED", "JOB_APPROVED", "JOB_QUEUED"]);
+    expect(events.rows.map((row) => row.event_type)).toEqual(["JOB_APPROVED", "JOB_QUEUED"]);
     expect(events.rows[1].actor_id).toBe(superAdminId);
-    await getPool().query("UPDATE automation_jobs SET status = 'CANCELLED' WHERE id = $1", [submission.job.id]);
+    await getPool().query("UPDATE automation_jobs SET status = 'CANCELLED' WHERE id = $1", [jobId]);
     await getPool().query(
       "UPDATE automation_job_steps SET status = 'CANCELLED' WHERE job_id = $1 AND status = 'PENDING'",
-      [submission.job.id],
+      [jobId],
     );
   });
 
-  it("approves an ID Flow job for a capability-authorized simulation worker", async () => {
+  it("lets a Technician queue an ID Flow job without an approval record", async () => {
     const request = automationJobRequestSchema.parse({
       jobType: "IDFLOW_CARDHOLDER_CREATE",
       parameters: { staffName: "Legacy Example", department: "IT", title: "Technician" },
     });
-    const submission = await submitAutomationJob(admin, request, randomUUID());
+    const submission = await submitAutomationJob(technician, request, randomUUID());
     if (submission.kind !== "created") throw new Error("Expected a new job.");
 
-    await expect(decideAutomationJob(superAdmin, submission.job.id, "APPROVED")).resolves.toMatchObject({
-      kind: "decided",
-      job: { id: submission.job.id, status: "QUEUED" },
-    });
     const statuses = await getPool().query(
-      "SELECT jobs.status AS job_status, approvals.status AS approval_status FROM automation_jobs jobs JOIN automation_approvals approvals ON approvals.job_id = jobs.id WHERE jobs.id = $1",
+      "SELECT status AS job_status, approval_required FROM automation_jobs WHERE id = $1",
       [submission.job.id],
     );
-    expect(statuses.rows).toEqual([{ job_status: "QUEUED", approval_status: "APPROVED" }]);
+    expect(statuses.rows).toEqual([{ job_status: "QUEUED", approval_required: false }]);
+    const approvals = await getPool().query("SELECT id FROM automation_approvals WHERE job_id = $1", [
+      submission.job.id,
+    ]);
+    expect(approvals.rows).toEqual([]);
   });
 
   it("shows pending immutable parameters only to Super Admins", async () => {
@@ -185,13 +247,12 @@ describe("automation job submission", () => {
       jobType: "EXCHANGE_MAILBOX_ENABLE",
       parameters: { userPrincipalName: "review@example.test" },
     });
-    const submission = await submitAutomationJob(admin, request, randomUUID());
-    if (submission.kind !== "created") throw new Error("Expected a new job.");
+    const jobId = await createApprovalRequiredJob(request);
 
     await expect(listPendingAutomationJobs(admin)).resolves.toBeNull();
     await expect(listPendingAutomationJobs(superAdmin)).resolves.toContainEqual(
       expect.objectContaining({
-        id: submission.job.id,
+        id: jobId,
         jobType: request.jobType,
         status: "PENDING_APPROVAL",
         payload: request.parameters,
@@ -234,7 +295,7 @@ describe("automation job submission", () => {
     ]);
   });
 
-  it("omits onboarding operations that were not requested", async () => {
+  it("omits onboarding operations that were not selected", async () => {
     const request = automationJobRequestSchema.parse({
       jobType: "EMPLOYEE_ONBOARDING",
       parameters: {
@@ -248,6 +309,7 @@ describe("automation job submission", () => {
           department: "IT",
           title: "Technician",
         },
+        createAdAccount: true,
         createMailbox: false,
         createCardholder: false,
         printBadge: false,
@@ -315,9 +377,7 @@ describe("automation job submission", () => {
     await expect(getAutomationJobStatus(admin, submission.job.id)).resolves.toMatchObject({
       executionMode: "SIMULATION_ONLY",
     });
-    await expect(decideAutomationJob(superAdmin, submission.job.id, "APPROVED")).resolves.toMatchObject({
-      job: { executionMode: "SIMULATION_ONLY" },
-    });
+    await expect(getAutomationJobStatus(admin, submission.job.id)).resolves.toMatchObject({ status: "QUEUED" });
 
     await getPool().query(
       "UPDATE automation_job_steps SET status = 'COMPLETED', outcome = $2 WHERE job_id = $1 AND step_key = 'exchange-mailbox'",
@@ -360,21 +420,17 @@ describe("automation job submission", () => {
       jobType: "EXCHANGE_MAILBOX_ENABLE",
       parameters: { userPrincipalName: "reject@example.test" },
     });
-    const selfSubmitted = await submitAutomationJob(superAdmin, request, randomUUID());
-    if (selfSubmitted.kind !== "created") throw new Error("Expected a new job.");
-    await expect(decideAutomationJob(superAdmin, selfSubmitted.job.id, "REJECTED")).resolves.toEqual({
+    const selfSubmittedId = await createApprovalRequiredJob(request, superAdmin);
+    await expect(decideAutomationJob(superAdmin, selfSubmittedId, "REJECTED")).resolves.toEqual({
       kind: "forbidden",
     });
 
-    const submission = await submitAutomationJob(admin, request, randomUUID());
-    if (submission.kind !== "created") throw new Error("Expected a new job.");
-    await expect(decideAutomationJob(superAdmin, submission.job.id, "REJECTED", "Not approved")).resolves.toMatchObject(
-      {
-        kind: "decided",
-        job: { id: submission.job.id, status: "REJECTED" },
-      },
-    );
-    await expect(decideAutomationJob(superAdmin, submission.job.id, "APPROVED")).resolves.toEqual({
+    const jobId = await createApprovalRequiredJob(request);
+    await expect(decideAutomationJob(superAdmin, jobId, "REJECTED", "Not approved")).resolves.toMatchObject({
+      kind: "decided",
+      job: { id: jobId, status: "REJECTED" },
+    });
+    await expect(decideAutomationJob(superAdmin, jobId, "APPROVED")).resolves.toEqual({
       kind: "conflict",
     });
     await expect(decideAutomationJob(superAdmin, randomUUID(), "REJECTED")).resolves.toEqual({ kind: "not-found" });

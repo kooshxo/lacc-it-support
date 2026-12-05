@@ -7,7 +7,7 @@ import {
   completeAutomationJobStep,
   renewAutomationJobLease,
 } from "@/lib/automation-worker";
-import { decideAutomationJob, getAutomationJobStatus, submitAutomationJob } from "@/lib/automation-jobs";
+import { getAutomationJobStatus, submitAutomationJob } from "@/lib/automation-jobs";
 import { automationJobRequestSchema } from "@/lib/automation-payload";
 import type { Employee } from "@/lib/domain/models";
 import { getPool } from "@/lib/postgres";
@@ -15,6 +15,7 @@ import { getPool } from "@/lib/postgres";
 const tenantId = randomUUID();
 const requesterId = randomUUID();
 const approverId = randomUUID();
+const technicianId = randomUUID();
 const exchangeWorkerId = `exchange-${randomUUID()}`;
 const adWorkerId = `ad-${randomUUID()}`;
 const idflowWorkerId = `idflow-${randomUUID()}`;
@@ -34,23 +35,30 @@ const requester: Employee = {
   active: true,
 };
 const approver: Employee = { ...requester, applicationUserId: approverId, role: "SUPER_ADMIN" };
+const technician: Employee = {
+  ...requester,
+  applicationUserId: technicianId,
+  employeeUid: "technician@example.test",
+  email: "technician@example.test",
+  displayName: "Technician",
+  role: "TECHNICIAN",
+};
 
-async function submitApprovedMailboxJob() {
+async function submitMailboxJob() {
   const request = automationJobRequestSchema.parse({
     jobType: "EXCHANGE_MAILBOX_ENABLE",
     parameters: { userPrincipalName: `worker-${randomUUID()}@example.test` },
   });
   const submission = await submitAutomationJob(requester, request, randomUUID());
   if (submission.kind !== "created") throw new Error("Expected a new job.");
-  const decision = await decideAutomationJob(approver, submission.job.id, "APPROVED");
-  if (decision.kind !== "decided") throw new Error("Expected an approved job.");
+  if (submission.job.status !== "QUEUED") throw new Error("Expected a directly queued job.");
   return submission.job.id;
 }
 
 describe("automation worker broker", () => {
   beforeAll(async () => {
     await getPool().query(
-      "INSERT INTO application_users (id, entra_tenant_id, entra_object_id, email, display_name, role) VALUES ($1, $2, $3, $4, $5, 'ADMIN'), ($6, $2, $7, $8, $9, 'SUPER_ADMIN')",
+      "INSERT INTO application_users (id, entra_tenant_id, entra_object_id, email, display_name, role) VALUES ($1, $2, $3, $4, $5, 'ADMIN'), ($6, $2, $7, $8, $9, 'SUPER_ADMIN'), ($10, $2, $11, $12, $13, 'TECHNICIAN')",
       [
         requesterId,
         tenantId,
@@ -61,6 +69,10 @@ describe("automation worker broker", () => {
         randomUUID(),
         approver.email,
         approver.displayName,
+        technicianId,
+        randomUUID(),
+        technician.email,
+        technician.displayName,
       ],
     );
     await getPool().query(
@@ -79,7 +91,7 @@ describe("automation worker broker", () => {
   });
 
   it("separates simulated traffic from approved WindowsLab jobs and workers", async () => {
-    const simulationJobId = await submitApprovedMailboxJob();
+    const simulationJobId = await submitMailboxJob();
     const liveId = `lab-${randomUUID()}`;
     const token = `lab-token-${randomUUID()}-${randomUUID()}`;
     await getPool().query(
@@ -91,7 +103,7 @@ describe("automation worker broker", () => {
     vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
     try {
       await expect(claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab")).resolves.toBeNull();
-      const liveJobId = await submitApprovedMailboxJob();
+      const liveJobId = await submitMailboxJob();
       await expect(
         getPool().query("UPDATE automation_jobs SET execution_mode='Simulation' WHERE id=$1", [liveJobId]),
       ).rejects.toThrow("execution mode is immutable");
@@ -121,7 +133,7 @@ describe("automation worker broker", () => {
   });
 
   it("authenticates workers, routes by capability, and completes a leased job", async () => {
-    const jobId = await submitApprovedMailboxJob();
+    const jobId = await submitMailboxJob();
     const exchangeWorker = await authenticateAutomationWorker(exchangeToken);
     const idflowWorker = await authenticateAutomationWorker(idflowToken);
     expect(exchangeWorker?.workerId).toBe(exchangeWorkerId);
@@ -159,11 +171,28 @@ describe("automation worker broker", () => {
     expect(attempt.rows[0].outcome).toBe("SUCCEEDED");
   });
 
+  it("does not execute a queued direct job after the requester loses the required role", async () => {
+    const jobId = await submitMailboxJob();
+    await getPool().query("UPDATE application_users SET role = 'TECHNICIAN' WHERE id = $1", [requesterId]);
+    try {
+      const worker = await authenticateAutomationWorker(exchangeToken);
+      await expect(claimNextAutomationJob(worker!, ["EXCHANGE_MAILBOX_ENABLE"])).resolves.toBeNull();
+    } finally {
+      await getPool().query("UPDATE application_users SET role = 'ADMIN' WHERE id = $1", [requesterId]);
+      const worker = await authenticateAutomationWorker(exchangeToken);
+      const claim = await claimNextAutomationJob(worker!, ["EXCHANGE_MAILBOX_ENABLE"]);
+      if (claim?.jobId === jobId) {
+        await completeAutomationJob(worker!, claim.jobId, claim.leaseToken, { outcome: "SUCCEEDED" });
+      }
+    }
+  });
+
   it("retries a known failure and sends an expired lease to manual reconciliation", async () => {
-    const jobId = await submitApprovedMailboxJob();
+    const jobId = await submitMailboxJob();
     const worker = await authenticateAutomationWorker(exchangeToken);
     const claim = await claimNextAutomationJob(worker!, ["EXCHANGE_MAILBOX_ENABLE"]);
     expect(claim?.jobId).toBe(jobId);
+    expect(claim).toMatchObject({ approvalRequired: false, approverId: null });
     await expect(
       completeAutomationJob(worker!, jobId, claim!.leaseToken, {
         outcome: "FAILED",
@@ -209,8 +238,7 @@ describe("automation worker broker", () => {
     });
     const submission = await submitAutomationJob(requester, request, randomUUID());
     if (submission.kind !== "created") throw new Error("Expected a new job.");
-    const decision = await decideAutomationJob(approver, submission.job.id, "APPROVED");
-    if (decision.kind !== "decided") throw new Error("Expected an approved job.");
+    expect(submission.job.status).toBe("QUEUED");
 
     const worker = await authenticateAutomationWorker(exchangeToken);
     const claim = await claimNextAutomationJob(worker!, ["EXCHANGE_MAILBOX_ENABLE"]);
@@ -235,7 +263,7 @@ describe("automation worker broker", () => {
     ]);
   });
 
-  it("approves, routes, and completes an AD account job with its step recorded", async () => {
+  it("directly routes and completes an Admin-authorized AD account job with its step recorded", async () => {
     const request = automationJobRequestSchema.parse({
       jobType: "AD_ACCOUNT_CREATE",
       parameters: {
@@ -251,11 +279,6 @@ describe("automation worker broker", () => {
     });
     const submission = await submitAutomationJob(requester, request, randomUUID());
     if (submission.kind !== "created") throw new Error("Expected a new job.");
-    await expect(decideAutomationJob(approver, submission.job.id, "APPROVED")).resolves.toMatchObject({
-      kind: "decided",
-      job: { status: "QUEUED" },
-    });
-
     const worker = await authenticateAutomationWorker(adToken);
     const claim = await claimNextAutomationJob(worker!);
     expect(claim).toMatchObject({ jobId: submission.job.id, jobType: "AD_ACCOUNT_CREATE" });
@@ -283,7 +306,6 @@ describe("automation worker broker", () => {
     });
     const submission = await submitAutomationJob(requester, request, randomUUID());
     if (submission.kind !== "created") throw new Error("Expected a new job.");
-    await decideAutomationJob(approver, submission.job.id, "APPROVED");
 
     const exchangeWorker = await authenticateAutomationWorker(exchangeToken);
     const idflowWorker = await authenticateAutomationWorker(idflowToken);
@@ -310,7 +332,6 @@ describe("automation worker broker", () => {
     });
     const submission = await submitAutomationJob(requester, request, randomUUID());
     if (submission.kind !== "created") throw new Error("Expected a new job.");
-    await decideAutomationJob(approver, submission.job.id, "APPROVED");
 
     const worker = await authenticateAutomationWorker(idflowToken);
     await expect(claimNextAutomationJob(worker!, ["AD_ACCOUNT_CREATE"])).resolves.toBeNull();
@@ -333,7 +354,7 @@ describe("automation worker broker", () => {
     ]);
   });
 
-  it("claims an approved onboarding plan in order while requiring every requested capability", async () => {
+  it("claims an onboarding plan in order while requiring every selected capability", async () => {
     const request = automationJobRequestSchema.parse({
       jobType: "EMPLOYEE_ONBOARDING",
       parameters: {
@@ -354,7 +375,6 @@ describe("automation worker broker", () => {
     });
     const submission = await submitAutomationJob(requester, request, randomUUID());
     if (submission.kind !== "created") throw new Error("Expected a new job.");
-    await decideAutomationJob(approver, submission.job.id, "APPROVED");
 
     const worker = await authenticateAutomationWorker(onboardingToken);
     const partialWorker = {
@@ -367,6 +387,8 @@ describe("automation worker broker", () => {
     expect(claim).toMatchObject({
       jobId: submission.job.id,
       jobType: "EMPLOYEE_ONBOARDING",
+      approvalRequired: false,
+      approverId: null,
       steps: [
         { stepKey: "ad-account", status: "RUNNING", attemptCount: 1 },
         { stepKey: "exchange-mailbox", status: "PENDING", attemptCount: 0 },
@@ -430,6 +452,68 @@ describe("automation worker broker", () => {
     });
   });
 
+  it("runs only ID Flow onboarding components for a Technician", async () => {
+    const request = automationJobRequestSchema.parse({
+      jobType: "EMPLOYEE_ONBOARDING",
+      parameters: {
+        employee: {
+          givenName: "Synthetic",
+          surname: "TechnicianTest",
+          displayName: "Synthetic TechnicianTest",
+          samAccountName: "synthetic-tech",
+          userPrincipalName: "synthetic-tech@example.test",
+          email: "synthetic-tech@example.test",
+          department: "QA Simulation",
+          title: "Technician",
+        },
+        createAdAccount: false,
+        createMailbox: false,
+        createCardholder: true,
+        printBadge: true,
+      },
+    });
+    const submission = await submitAutomationJob(technician, request, randomUUID());
+    if (submission.kind !== "created") throw new Error("Expected a new direct-execution job.");
+    expect(submission.job.status).toBe("QUEUED");
+
+    const worker = await authenticateAutomationWorker(onboardingToken);
+    const withoutBadge = {
+      ...worker!,
+      capabilities: worker!.capabilities.filter((capability) => capability !== "IDFLOW_BADGE_PRINT"),
+    };
+    await expect(claimNextAutomationJob(withoutBadge, withoutBadge.capabilities)).resolves.toBeNull();
+    const claim = await claimNextAutomationJob(worker!, worker!.capabilities);
+    expect(claim).toMatchObject({
+      jobId: submission.job.id,
+      approvalRequired: false,
+      approverId: null,
+      steps: [
+        { stepKey: "idflow-cardholder", status: "RUNNING" },
+        { stepKey: "idflow-badge-print", status: "PENDING" },
+      ],
+    });
+
+    await expect(
+      completeAutomationJobStep(worker!, submission.job.id, claim!.leaseToken, "idflow-cardholder", {
+        outcome: "SUCCEEDED",
+        summary: "SIMULATION ONLY: Synthetic cardholder operation.",
+        cardholderId: 7,
+      }),
+    ).resolves.toEqual({ kind: "completed", nextStepKey: "idflow-badge-print" });
+    await expect(
+      completeAutomationJobStep(worker!, submission.job.id, claim!.leaseToken, "idflow-badge-print", {
+        outcome: "SUCCEEDED",
+        summary: "SIMULATION ONLY: Synthetic badge print.",
+      }),
+    ).resolves.toEqual({ kind: "completed", nextStepKey: null });
+    await expect(
+      completeAutomationJob(worker!, submission.job.id, claim!.leaseToken, {
+        outcome: "SUCCEEDED",
+        summary: "SIMULATION ONLY: Technician onboarding plan completed.",
+      }),
+    ).resolves.toMatchObject({ kind: "completed", status: "COMPLETED" });
+  });
+
   it("retries an onboarding failure from the failed step without rerunning completed steps", async () => {
     const request = automationJobRequestSchema.parse({
       jobType: "EMPLOYEE_ONBOARDING",
@@ -451,7 +535,6 @@ describe("automation worker broker", () => {
     });
     const submission = await submitAutomationJob(requester, request, randomUUID());
     if (submission.kind !== "created") throw new Error("Expected a new job.");
-    await decideAutomationJob(approver, submission.job.id, "APPROVED");
     const worker = await authenticateAutomationWorker(onboardingToken);
     const first = await claimNextAutomationJob(worker!, worker!.capabilities);
     expect(first?.jobId).toBe(submission.job.id);
@@ -481,7 +564,7 @@ describe("automation worker broker", () => {
   });
 
   it("renews only an active job lease held by the authenticated worker", async () => {
-    const jobId = await submitApprovedMailboxJob();
+    const jobId = await submitMailboxJob();
     const worker = await authenticateAutomationWorker(exchangeToken);
     const claim = await claimNextAutomationJob(worker!, ["EXCHANGE_MAILBOX_ENABLE"]);
     expect(claim?.jobId).toBe(jobId);
@@ -503,7 +586,7 @@ describe("automation worker broker", () => {
   });
 
   it("does not renew a lease that expires while waiting for the job row lock", async () => {
-    const jobId = await submitApprovedMailboxJob();
+    const jobId = await submitMailboxJob();
     const worker = await authenticateAutomationWorker(exchangeToken);
     const claim = await claimNextAutomationJob(worker!, ["EXCHANGE_MAILBOX_ENABLE"]);
     expect(claim?.jobId).toBe(jobId);
@@ -527,7 +610,7 @@ describe("automation worker broker", () => {
   });
 
   it("does not complete a lease that expires while waiting for the job row lock", async () => {
-    const jobId = await submitApprovedMailboxJob();
+    const jobId = await submitMailboxJob();
     const worker = await authenticateAutomationWorker(exchangeToken);
     const claim = await claimNextAutomationJob(worker!, ["EXCHANGE_MAILBOX_ENABLE"]);
     expect(claim?.jobId).toBe(jobId);

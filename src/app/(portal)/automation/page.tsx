@@ -24,7 +24,9 @@ export default async function AutomationPage({
     <div className="space-y-6">
       <div>
         <h1 className="text-3xl font-semibold">Automation</h1>
-        <p className="mt-2 text-muted-foreground">Provisioning requests require approval by a different Super Admin.</p>
+        <p className="mt-2 text-muted-foreground">
+          Requests run according to your role. Employee onboarding combines only the operations you select.
+        </p>
       </div>
       {process.env.LOCAL_FIXTURE_ROLE && !process.env.VERCEL_ENV && process.env.NODE_ENV !== "production" && (
         <p className="rounded-md border p-3 text-sm">
@@ -34,6 +36,7 @@ export default async function AutomationPage({
       <AutomationRequest
         windowsLab={process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab"}
         maySubmit={canSubmitProvisioningJobs(employee)}
+        role={employee.role}
         sourceRequest={
           source && reusedEmployee
             ? {

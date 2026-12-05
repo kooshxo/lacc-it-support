@@ -1,19 +1,31 @@
 import { expect, test } from "@playwright/test";
 
-test("local roles preserve ticketing and enforce submission, approval and simulation ownership", async ({
-  browser,
-}) => {
+test("local roles preserve ticketing and authorize operations independently in Simulation", async ({ browser }) => {
   const technician = await browser.newPage();
   const admin = await browser.newPage();
   const superAdmin = await browser.newPage();
   await technician.goto("http://localhost:3111/automation");
   await expect(technician.getByRole("heading", { name: "Automation", exact: true })).toBeVisible();
-  await expect(technician.getByRole("button", { name: "Submit request" })).toHaveCount(0);
+  await expect(technician.getByRole("button", { name: "Submit request" })).toBeVisible();
+  await expect(technician.getByLabel("Operation").locator("option")).toHaveText([
+    "Employee onboarding",
+    "Cardholder",
+    "Badge print",
+  ]);
   const denied = await technician.request.post("http://localhost:3111/api/automation/jobs", {
     headers: { Origin: "http://localhost:3111", "Idempotency-Key": "forbidden-technician" },
     data: { jobType: "EXCHANGE_MAILBOX_ENABLE", parameters: { userPrincipalName: "synthetic@example.invalid" } },
   });
   expect(denied.status()).toBe(403);
+  const cardholder = await technician.request.post("http://localhost:3111/api/automation/jobs", {
+    headers: { Origin: "http://localhost:3111", "Idempotency-Key": "technician-idflow" },
+    data: {
+      jobType: "IDFLOW_CARDHOLDER_CREATE",
+      parameters: { staffName: "Synthetic Technician", department: "QA", title: "Test" },
+    },
+  });
+  expect(cardholder.status()).toBe(201);
+  expect((await cardholder.json()).status).toBe("QUEUED");
   await technician.getByRole("link", { name: "All tickets", exact: true }).click();
   await expect(technician.getByText("Laptop cannot connect to Wi-Fi")).toBeVisible();
   await expect(technician.getByRole("link", { name: "Equipment agreements", exact: true })).toBeVisible();
@@ -40,7 +52,7 @@ test("local roles preserve ticketing and enforce submission, approval and simula
   );
   await admin.getByRole("button", { name: "Submit request" }).click();
   expect((await replay).status()).toBe(200);
-  await expect(admin.getByRole("status")).toContainText("PENDING_APPROVAL");
+  await expect(admin.getByRole("status")).toContainText("QUEUED");
   const status = await admin.getByRole("status").innerText();
   const jobId = status.match(/[0-9a-f-]{36}/i)?.[0];
   expect(jobId).toBeTruthy();
@@ -51,8 +63,7 @@ test("local roles preserve ticketing and enforce submission, approval and simula
   expect(selfDecision.status()).toBe(403);
   await superAdmin.goto("http://localhost:3113/automation");
   await expect(superAdmin.getByText("Provisioning approvals", { exact: true })).toBeVisible();
-  const job = superAdmin.locator("article").filter({ hasText: "synthetic.test@example.invalid" });
-  await job.getByRole("button", { name: "Approve onboarding", exact: true }).click();
+  await expect(superAdmin.locator("article").filter({ hasText: "synthetic.test@example.invalid" })).toHaveCount(0);
   await expect
     .poll(
       async () => {
@@ -83,10 +94,7 @@ test("existing New Hire Setup reuses employee details and shows simulated operat
   await admin.getByLabel("Department").fill("Programs");
   await admin.getByLabel("Job title").fill("Coordinator");
   await admin.getByRole("button", { name: "Submit request" }).click();
-  await expect(admin.getByRole("status")).toContainText("PENDING_APPROVAL");
-  await superAdmin.goto("http://localhost:3113/automation");
-  const pending = superAdmin.locator("article").filter({ hasText: "synthetic.hire@example.invalid" });
-  await pending.getByRole("button", { name: "Approve onboarding" }).click();
+  await expect(admin.getByRole("status")).toContainText("QUEUED");
   await expect
     .poll(
       async () => {
@@ -114,7 +122,7 @@ test("existing New Hire Setup reuses employee details and shows simulated operat
   await Promise.all([admin.close(), superAdmin.close()]);
 });
 
-test("a Super Admin cannot decide their own request from the approval console", async ({ browser }) => {
+test("a Super Admin directly queues their own non-destructive request", async ({ browser }) => {
   const superAdmin = await browser.newPage();
   await superAdmin.goto("http://localhost:3113/automation");
   await superAdmin.getByLabel("Given name", { exact: true }).fill("Self");
@@ -122,12 +130,10 @@ test("a Super Admin cannot decide their own request from the approval console", 
   await superAdmin.getByLabel("Account name", { exact: true }).fill("self-approval-check");
   await superAdmin.getByLabel("User principal name", { exact: true }).fill("self-approval-check@example.invalid");
   await superAdmin.getByRole("button", { name: "Submit request", exact: true }).click();
-  await expect(superAdmin.getByRole("status")).toContainText("PENDING_APPROVAL");
+  await expect(superAdmin.getByRole("status")).toContainText("QUEUED");
   await superAdmin.reload();
 
   const ownRequest = superAdmin.locator("article").filter({ hasText: "self-approval-check@example.invalid" });
-  await expect(ownRequest.getByRole("button", { name: "Approve onboarding" })).toBeDisabled();
-  await expect(ownRequest.getByRole("button", { name: "Reject" })).toBeDisabled();
-  await expect(ownRequest).toContainText("A different Super Admin must decide this request.");
+  await expect(ownRequest).toHaveCount(0);
   await superAdmin.close();
 });

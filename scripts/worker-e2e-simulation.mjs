@@ -114,10 +114,9 @@ async function waitForPortal(portal) {
   throw new Error("The local portal did not become ready within 30 seconds.");
 }
 
-async function createApprovedOnboardingJob(pool) {
+async function createDirectOnboardingJob(pool) {
   const tenantId = randomUUID();
   const requesterId = randomUUID();
-  const approverId = randomUUID();
   const workerId = `simulation-${randomUUID()}`;
   const jobId = randomUUID();
   const parameters = {
@@ -131,6 +130,7 @@ async function createApprovedOnboardingJob(pool) {
       department: "Test",
       title: "Simulation",
     },
+    createAdAccount: true,
     createMailbox: true,
     createCardholder: true,
     printBadge: true,
@@ -142,39 +142,21 @@ async function createApprovedOnboardingJob(pool) {
   try {
     await client.query("BEGIN");
     await client.query(
-      "INSERT INTO application_users (id, entra_tenant_id, entra_object_id, email, display_name, role) VALUES ($1, $2, $3, $4, 'Simulation requester', 'ADMIN'), ($5, $2, $6, $7, 'Simulation approver', 'SUPER_ADMIN')",
-      [
-        requesterId,
-        tenantId,
-        randomUUID(),
-        `requester-${requesterId}@example.test`,
-        approverId,
-        randomUUID(),
-        `approver-${approverId}@example.test`,
-      ],
+      "INSERT INTO application_users (id, entra_tenant_id, entra_object_id, email, display_name, role) VALUES ($1, $2, $3, $4, 'Simulation requester', 'ADMIN')",
+      [requesterId, tenantId, randomUUID(), `requester-${requesterId}@example.test`],
     );
     await client.query(
       "INSERT INTO automation_workers (worker_id, token_sha256, capabilities) VALUES ($1, $2, ARRAY['EMPLOYEE_ONBOARDING', 'AD_ACCOUNT_CREATE', 'EXCHANGE_MAILBOX_ENABLE', 'IDFLOW_CARDHOLDER_CREATE', 'IDFLOW_BADGE_PRINT'])",
       [workerId, workerTokenHash],
     );
     await client.query(
-      "INSERT INTO automation_jobs (id, job_type, status, requester_id, idempotency_key, payload, payload_sha256) VALUES ($1, $2, 'PENDING_APPROVAL', $3, $4, $5, $6)",
+      "INSERT INTO automation_jobs (id, job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required) VALUES ($1, $2, 'QUEUED', $3, $4, $5, $6, false)",
       [jobId, jobType, requesterId, randomUUID(), parameters, payloadHash],
-    );
-    await client.query(
-      "INSERT INTO automation_approvals (job_id, job_type, requester_id, status, payload_sha256) VALUES ($1, $2, $3, 'PENDING', $4)",
-      [jobId, jobType, requesterId, payloadHash],
     );
     await client.query(
       "INSERT INTO automation_job_steps (job_id, step_key, status) VALUES ($1, 'ad-account', 'PENDING'), ($1, 'exchange-mailbox', 'PENDING'), ($1, 'idflow-cardholder', 'PENDING'), ($1, 'idflow-badge-print', 'PENDING')",
       [jobId],
     );
-    await client.query(
-      "UPDATE automation_approvals SET status = 'APPROVED', approver_id = $2, decided_at = now() WHERE job_id = $1",
-      [jobId, approverId],
-    );
-    await client.query("UPDATE automation_jobs SET status = 'APPROVED' WHERE id = $1", [jobId]);
-    await client.query("UPDATE automation_jobs SET status = 'QUEUED' WHERE id = $1", [jobId]);
     await client.query("COMMIT");
     return jobId;
   } catch (error) {
@@ -242,7 +224,7 @@ try {
       `Port ${portalPort} is already serving an application; stop it before running this local simulation.`,
     );
 
-  const jobId = await createApprovedOnboardingJob(pool);
+  const jobId = await createDirectOnboardingJob(pool);
   const portal = startChild("pnpm", ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", String(portalPort)], {
     cwd: portalRoot,
     env: childEnvironment({
@@ -280,7 +262,7 @@ try {
     throw new Error("The portal did not persist four explicit simulation-only step outcomes.");
   }
   console.log(
-    "Cross-repository simulated onboarding passed: the portal approved the job, the .NET worker completed four simulation-only steps, and PostgreSQL recorded the results.",
+    "Cross-repository simulated onboarding passed: the portal directly queued the Admin's authorized plan, the .NET worker completed four simulation-only steps, and PostgreSQL recorded the results.",
   );
 } finally {
   for (const child of children.reverse()) await stopChild(child);

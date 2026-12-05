@@ -4,7 +4,7 @@ import {
   isSimulatedAutomationJobType,
   isSupportedAutomationJobType,
 } from "@/lib/automation-capabilities";
-import { automationJobRequestSchema } from "@/lib/automation-payload";
+import { automationJobRequestSchema, automationOperations } from "@/lib/automation-payload";
 
 describe("automation job payload validation", () => {
   it("accepts the minimal mailbox request shape", () => {
@@ -56,5 +56,54 @@ describe("automation job payload validation", () => {
 
     expect(automationJobRequestSchema.safeParse(payload(2_147_483_647)).success).toBe(true);
     expect(automationJobRequestSchema.safeParse(payload(2_147_483_648)).success).toBe(false);
+  });
+
+  it("accepts onboarding plans that select only the operations a technician may run", () => {
+    const parsed = automationJobRequestSchema.safeParse({
+      jobType: "EMPLOYEE_ONBOARDING",
+      parameters: {
+        employee: {
+          givenName: "QA",
+          surname: "Simulation",
+          displayName: "QA Simulation",
+          samAccountName: "qa-sim",
+          userPrincipalName: "qa-sim@example.test",
+          email: "qa-sim@example.test",
+          department: "Testing",
+          title: "Synthetic",
+        },
+        createAdAccount: false,
+        createMailbox: false,
+        createCardholder: true,
+        printBadge: true,
+      },
+    });
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(automationOperations(parsed.data)).toEqual(["IDFLOW_CARDHOLDER_CREATE", "IDFLOW_BADGE_PRINT"]);
+    }
+  });
+
+  it("rejects onboarding plans with no selected operation", () => {
+    const parsed = automationJobRequestSchema.safeParse({
+      jobType: "EMPLOYEE_ONBOARDING",
+      parameters: {
+        employee: {
+          givenName: "QA",
+          surname: "Simulation",
+          displayName: "QA Simulation",
+          samAccountName: "qa-sim",
+          userPrincipalName: "qa-sim@example.test",
+          email: "qa-sim@example.test",
+          department: "Testing",
+          title: "Synthetic",
+        },
+        createAdAccount: false,
+        createMailbox: false,
+        createCardholder: false,
+        printBadge: false,
+      },
+    });
+    expect(parsed.success).toBe(false);
   });
 });
