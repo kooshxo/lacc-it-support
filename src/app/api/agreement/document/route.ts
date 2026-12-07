@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { getSignedAgreementPdfByToken, isPublicAgreementAccessible } from "@/lib/sql/agreements";
 import { isElectronicAgreementWorkflowEnabled } from "@/lib/sql/agreement-state";
+import { isInventorySqlEnabled } from '@/lib/inventory/config';
 
 const headers={"Cache-Control":"private, no-store, max-age=0","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow, noarchive","X-Content-Type-Options":"nosniff"};
 
 export async function POST(request:Request){
-  if(process.env.DATA_BACKEND!=="sql"||!isElectronicAgreementWorkflowEnabled())return NextResponse.json({error:"The signed agreement is unavailable."},{status:404,headers});
+  if(!isInventorySqlEnabled()||!isElectronicAgreementWorkflowEnabled())return NextResponse.json({error:"The signed agreement is unavailable."},{status:404,headers});
   const origin=request.headers.get("origin");
   if(origin&&origin!==new URL(request.url).origin)return NextResponse.json({error:"This request could not be verified."},{status:403,headers});
   if(Number(request.headers.get("content-length")||0)>2048)return NextResponse.json({error:"The signed agreement is unavailable."},{status:400,headers});

@@ -6,10 +6,11 @@ import { AgreementRevokeForm } from "@/components/agreement-revoke-form";
 import { inventoryAction } from "../../actions";
 import { requireAgent } from "@/lib/authz";
 import { getAgreementById, listAgreementEvents } from "@/lib/sql/agreements";
+import { isInventorySqlEnabled } from '@/lib/inventory/config';
 
 export default async function AgreementRecordPage({params}:{params:Promise<{id:string}>}){
   await requireAgent();
-  if(process.env.DATA_BACKEND!=="sql")notFound();
+  if(!isInventorySqlEnabled())notFound();
   const {id}=await params;
   const [agreement,events]=await Promise.all([getAgreementById(id),listAgreementEvents(id)]);
   if(!agreement)notFound();
