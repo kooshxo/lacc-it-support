@@ -6,11 +6,11 @@ import type { AgreementForm } from "@/lib/sql/agreements";
 import { inventoryAction } from "@/app/(portal)/inventory/actions";
 import { AgreementRevokeForm } from "@/components/agreement-revoke-form";
 import { agreementNextAction } from "@/lib/sql/agreement-state";
+import { formatLaccDateTime } from "@/lib/date-format";
 
 type Row=AgreementForm & {is_expired:boolean};
 const statuses=["ALL","PENDING","SIGNED","PRINTED","HANDED_OFF","COMPLETED","EXPIRED","REVOKED"] as const;
 const badge:Record<string,string>={PENDING:"border-amber-700 bg-amber-50 text-amber-950",SIGNED:"border-blue-700 bg-blue-50 text-blue-950",PRINTED:"border-violet-700 bg-violet-50 text-violet-950",HANDED_OFF:"border-emerald-700 bg-emerald-50 text-emerald-950",COMPLETED:"border-emerald-800 bg-emerald-100 text-emerald-950",EXPIRED:"border-slate-600 bg-slate-100 text-slate-950",REVOKED:"border-red-700 bg-red-50 text-red-950"};
-function date(value:string|null){return value?new Intl.DateTimeFormat("en-US",{dateStyle:"medium",timeStyle:"short"}).format(new Date(value)):"—";}
 function label(row:Row){if(row.status==="COMPLETED")return "Completed · electronically signed";const next=agreementNextAction({status:row.status as "PENDING"|"SIGNED"|"PRINTED"|"HANDED_OFF"|"COMPLETED",expiresAt:row.expires_at,revokedAt:row.revoked_at});return ({REVOKED:"Revoked",EXPIRED:"Expired",AWAITING_SIGNATURE:"Pending",PRINT:"Signed · legacy",HAND_OFF:"Printed · legacy",COMPLETE:"Handed off · legacy"} as const)[next];}
 
 function AgreementRowActions({row}:{row:Row}){
@@ -47,7 +47,7 @@ export function AgreementTable({rows}:{rows:Row[]}){
         <p className="mt-3 break-words font-medium">{String(row.data.asset_code||row.asset_id)}</p>
         <p className="break-words text-sm text-muted-foreground">{[row.data.manufacturer,row.data.model,row.data.serial_number].filter(Boolean).join(" · ")}</p>
         <span className={`mt-3 inline-flex min-h-8 items-center rounded-full border px-3 text-sm font-medium ${badge[statusKey]||"border-border bg-muted text-foreground"}`}>{statusLabel}</span>
-        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm"><div><dt className="text-muted-foreground">Created</dt><dd>{date(row.created_at)}</dd></div><div><dt className="text-muted-foreground">Signed</dt><dd>{date(row.signed_at)}</dd></div><div className="col-span-2"><dt className="text-muted-foreground">Link expires</dt><dd>{date(row.expires_at)}</dd></div></dl>
+        <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-sm"><div><dt className="text-muted-foreground">Created</dt><dd>{formatLaccDateTime(row.created_at)}</dd></div><div><dt className="text-muted-foreground">Signed</dt><dd>{formatLaccDateTime(row.signed_at)}</dd></div><div className="col-span-2"><dt className="text-muted-foreground">Link expires</dt><dd>{formatLaccDateTime(row.expires_at)}</dd></div></dl>
         <div className="mt-3 border-t pt-3"><AgreementRowActions row={row}/></div>
       </article>;})}
     </div>
@@ -56,7 +56,7 @@ export function AgreementTable({rows}:{rows:Row[]}){
         <td className="p-3 font-medium">{String(row.data.person_name||"Unknown employee")}<span className="mt-1 block text-xs text-muted-foreground">{String(row.data.person_email||"")}</span></td>
         <td className="p-3">{String(row.data.asset_code||row.asset_id)}<span className="mt-1 block text-xs text-muted-foreground">{[row.data.manufacturer,row.data.model,row.data.serial_number].filter(Boolean).join(" · ")}</span></td>
         <td className="p-3"><span className={`inline-flex min-h-7 items-center rounded-full border px-2.5 font-medium ${badge[statusKey]||"border-border bg-muted text-foreground"}`}>{statusLabel}</span></td>
-        <td className="whitespace-nowrap p-3">{date(row.created_at)}</td><td className="whitespace-nowrap p-3">{date(row.signed_at)}</td><td className="whitespace-nowrap p-3">{date(row.expires_at)}</td>
+        <td className="whitespace-nowrap p-3">{formatLaccDateTime(row.created_at)}</td><td className="whitespace-nowrap p-3">{formatLaccDateTime(row.signed_at)}</td><td className="whitespace-nowrap p-3">{formatLaccDateTime(row.expires_at)}</td>
         <td className="p-3"><AgreementRowActions row={row}/></td>
       </tr>;})}
     </tbody></table></div>
