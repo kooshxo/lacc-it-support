@@ -17,7 +17,7 @@ The route returns a generic unavailable response if the token, release, metadata
 
 ## Private 1.0.0 release
 
-The automation repository's `Shared IT toolkit` workflow validates package behavior on Windows PowerShell 5.1 and PowerShell 7 on Windows, macOS, and Linux. The private release workflow runs only for `lacc-it-toolkit-v*` tags after the verification jobs pass. It builds the ZIP, version metadata, and SHA256 sidecar, then creates a private draft release. Review all three assets and publish the draft to make it available to the Preview proxy. Do not publish toolkit assets through a public repository, public URL, or Production deployment.
+The automation repository’s `Shared IT toolkit` workflow validates package behavior on Windows PowerShell 5.1 and PowerShell 7 on Windows, macOS, and Linux. The `lacc-it-toolkit-v1.0.0` tag passed all four platform jobs. Its private release was published after checking the metadata and ZIP SHA256 against the sidecar: [LACC IT Toolkit 1.0.0](https://github.com/kooshxo/LACC.Exchange.Automation/releases/tag/lacc-it-toolkit-v1.0.0). The archive SHA256 is `6701dd6ac295babaa9956dfda7c9b392c6ae14d6b719771a5bef7beafaa10dfc`. The release contains the three assets below. Future version tags create private drafts; review their assets before publishing. Do not publish toolkit assets through a public repository, public URL, or Production deployment.
 
 Expected assets for `1.0.0`:
 
