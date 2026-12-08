@@ -66,8 +66,8 @@ describePg("SQL ticket management persistence", () => {
     const persistedPriority = (await pool!.query<{data:Ticket}>("SELECT data FROM lacc_tickets WHERE uid=$1",[item.ticketUid])).rows[0].data;
     expect(persistedPriority).toMatchObject({status:"NEW",priority:"P2",resolutionNotes:"Existing resolution context"});
 
-    const inProgress = await repo.updateTicket(item.ticketUid,{expectedVersion:2,operationUid:"edit-in-progress",status:"IN_PROGRESS"},actor);
-    expect(inProgress).toMatchObject({status:"IN_PROGRESS",priority:"P2",resolutionNotes:"Existing resolution context"});
+    const active = await repo.updateTicket(item.ticketUid,{expectedVersion:2,operationUid:"edit-received",status:"NEW"},actor);
+    expect(active).toMatchObject({status:"NEW",priority:"P2",resolutionNotes:"Existing resolution context"});
     const solved = await repo.updateTicket(item.ticketUid,{expectedVersion:3,operationUid:"edit-solve",status:"RESOLVED",priority:"P2",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"},actor);
     expect(solved).toMatchObject({status:"RESOLVED",priority:"P2",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"});
     expect(Number.isNaN(Date.parse(solved.resolvedAt))).toBe(false);
@@ -78,8 +78,8 @@ describePg("SQL ticket management persistence", () => {
     const detail = await repo.getTicketByNumber(item.ticketNumber,actor);
     expect(detail?.ticket).toMatchObject({status:"RESOLVED",priority:"P1",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"});
 
-    const reopened = await repo.updateTicket(item.ticketUid,{expectedVersion:5,operationUid:"edit-reopen",status:"IN_PROGRESS"},actor);
-    expect(reopened).toMatchObject({status:"IN_PROGRESS",priority:"P1",completedBy:"",resolvedAt:""});
+    const reopened = await repo.updateTicket(item.ticketUid,{expectedVersion:5,operationUid:"edit-reopen",status:"NEW"},actor);
+    expect(reopened).toMatchObject({status:"NEW",priority:"P1",completedBy:"",resolvedAt:""});
     expect(isTicketResolved(reopened)).toBe(false);
     const preserved = (await pool!.query<{data:Ticket}>("SELECT data FROM lacc_tickets WHERE uid=$1",[historical.ticketUid])).rows[0].data;
     expect(preserved).toMatchObject({status:"CLOSED",sourceSolvedValue:"Yes",historicalStaff:"Legacy technician"});

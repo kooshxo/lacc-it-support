@@ -7,7 +7,7 @@ const event = (overrides: Partial<TicketEvent> = {}): TicketEvent => ({ eventUid
 describe("human-readable ticket activity", () => {
   it("describes status and priority changes instead of showing JSON", () => {
     const update = event({ field:"status,priority",oldValue:JSON.stringify({status:"NEW",priority:"P3"}),newValue:JSON.stringify({status:"IN_PROGRESS",priority:"P2"}) });
-    expect(describeTicketEvent(update)).toEqual(["Status changed from Received to In Progress","Priority changed from Normal to High"]);
+    expect(describeTicketEvent(update)).toEqual(["Priority changed from Normal to High"]);
   });
   it("summarizes completion and resolution changes", () => {
     const update = event({ field:"status,completedBy,resolutionNotes",oldValue:JSON.stringify({status:"IN_PROGRESS",completedBy:"",resolutionNotes:""}),newValue:JSON.stringify({status:"RESOLVED",completedBy:"Duane",resolutionNotes:"Replaced the cable"}) });

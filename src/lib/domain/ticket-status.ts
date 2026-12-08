@@ -2,11 +2,11 @@ import type { EditableTicketStatus, TicketStatus } from "./models";
 
 export function canonicalTicketStatus(status: TicketStatus | string | null | undefined): EditableTicketStatus {
   switch (status) {
-    case "IN_PROGRESS":
     case "ASSIGNED":
     case "WAITING_ON_USER":
     case "WAITING_ON_VENDOR":
-      return "IN_PROGRESS";
+    case "IN_PROGRESS":
+      return "NEW";
     case "RESOLVED":
     case "CLOSED":
     case "SOLVED":
@@ -20,7 +20,7 @@ export function canonicalTicketStatus(status: TicketStatus | string | null | und
 
 export function ticketStatusLabel(status: TicketStatus | string | null | undefined): string {
   const canonical = canonicalTicketStatus(status);
-  return canonical === "NEW" ? "Received" : canonical === "IN_PROGRESS" ? "In Progress" : "Solved";
+  return canonical === "NEW" ? "Received" : "Solved";
 }
 
 export function isExplicitTicketStatus(status: unknown): status is TicketStatus {

@@ -14,7 +14,7 @@ const asDate = parseGoogleFormsTimestamp;
 const statusFor = (status: string, solved: string): TicketStatus => {
   if (status) {
     const normalized = canonicalTicketStatus(status);
-    if (normalized === "IN_PROGRESS" || normalized === "RESOLVED" || normalized === "NEW") return normalized;
+    if (normalized === "RESOLVED" || normalized === "NEW") return normalized;
   }
   return String(solved).toLowerCase() === "true" || String(solved).toLowerCase() === "yes" ? "RESOLVED" : "NEW";
 };
@@ -28,6 +28,7 @@ function columns(headers: unknown[]): Columns {
     return index < 0 ? undefined : index;
   };
   return {
+    // The Production response sheet's timestamp header is malformed in column A.
     timestamp: find((v) => v.startsWith("timestamp"), false) ?? (normalized[0] === "z\u0001" ? 0 : find((v) => v.startsWith("timestamp"))),
     email: find((v) => v.includes("lacc work email") || v.startsWith("lacc's e-mail")),
     department: find((v) => v.startsWith("department") || v.startsWith("in which department"), false),
@@ -39,9 +40,10 @@ function columns(headers: unknown[]): Columns {
     site: find((v) => v.startsWith("site / building") || v.startsWith("in which site"), false),
     name: find((v) => v.startsWith("requester full name") || v.startsWith("full name"), false),
     supervisorEmail: find((v) => v.startsWith("your supervisor"), false),
-    resolved: find((v) => v.startsWith("resolved") || v.startsWith("was it solved"), false),
+    resolved: find((v) => v === "resolved" || v === "resolved?" || v === "resolved ?" || v.startsWith("was it solved"), false),
     staff: find((v) => v.startsWith("staff resolved") || v.startsWith("staff working the request"), false),
-    ticketId: find((v) => v === "ticket id" || v === "ticket number", false), status: find((v) => v === "status", false),
+    ticketId: find((v) => v === "ticket id" || v === "ticket number", false),
+    status: find((v) => v === "status", false),
     resolvedAt: find((v) => v === "resolved at" || v.startsWith("please in"), false),
     resolvedAtIso: find((v) => v === "resolved at iso", false),
     resolution: find((v) => v === "resolution notes" || v.startsWith("how did the problem"), false),
@@ -71,6 +73,7 @@ function submittedFields(headers: unknown[], row: unknown[], c: Columns): NonNul
     else if (header.startsWith("describe your problem") || header.startsWith("please provide us with more detail")) { label = "Request details"; section = "request"; }
     else if (header.startsWith("type of problem") || header.startsWith("type of propblem")) { label = "Request type"; section = "request"; }
     else if (header.startsWith("describe the badge")) { label = "Access details"; section = "request"; }
+    else section = "other";
     return [{ label, value, section, ...(link ? { link } : {}) }];
   });
 }
@@ -164,10 +167,15 @@ export class GoogleSheetTicketRepository implements TicketRepository {
     const staff = input.completedBy?.trim() ?? ticket.completedBy ?? "";
     const table = await readGoogleSheetIntakeTable();
     const c = columns(table.headers);
-    if (c.status === undefined && c.resolved === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required status header.");
-    if (nextStatus === "RESOLVED" && c.staff === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required staff header.");
+    if (nextStatus === "RESOLVED" && ticket.status !== "RESOLVED" && !input.resolutionNotes?.trim()) throw new WorkbookUnavailableError("Add resolution notes before marking the ticket as Solved.");
+    if (nextStatus === "RESOLVED" && c.resolution === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing the Resolution Notes column. Contact IT support.");
+    if (input.resolutionNotes !== undefined && c.resolution === undefined && input.resolutionNotes.trim() !== ticket.resolutionNotes?.trim()) throw new WorkbookUnavailableError("The TICKETS sheet is missing the Resolution Notes column. Contact IT support.");
+    if (c.status === undefined && c.resolved === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
+    if (nextStatus === "RESOLVED" && c.staff === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
     const updates: Array<[string, string]> = [];
-    const addUpdate = (index: number | undefined, value: string) => { if (index !== undefined) updates.push([columnLetter(index), value]); };
+    const addUpdate = (index: number | undefined, value: string) => {
+      if (index !== undefined) updates.push([columnLetter(index), value]);
+    };
     addUpdate(c.status, nextStatus);
     addUpdate(c.updatedAt, now);
     if (nextStatus === "RESOLVED") {
@@ -181,13 +189,7 @@ export class GoogleSheetTicketRepository implements TicketRepository {
       addUpdate(c.resolvedAtIso, "");
       if (input.completedBy !== undefined) addUpdate(c.staff, staff);
     }
-    if (input.resolutionNotes !== undefined) {
-      const resolutionColumn = c.resolution ?? c.legacyResolution;
-      if (resolutionColumn === undefined && input.resolutionNotes.trim() !== ticket.resolutionNotes?.trim()) {
-        throw new WorkbookUnavailableError("The TICKETS sheet is missing a resolution notes column.");
-      }
-      addUpdate(resolutionColumn, input.resolutionNotes);
-    }
+    if (input.resolutionNotes !== undefined) addUpdate(c.resolution, input.resolutionNotes);
     await updateGoogleSheetIntakeRow(ticket.sourceRow, updates, { timestamp: ticket.createdAt, email: ticket.requesterEmail, ticketId: ticket.ticketUid.startsWith("google-row-") ? undefined : ticket.ticketUid, version: ticket.version });
     return { ...ticket, status: nextStatus, completedBy: staff, resolutionNotes: input.resolutionNotes ?? ticket.resolutionNotes, updatedAt: now, resolvedAt: nextStatus === "RESOLVED" ? now : "", version: ticketMetadataVersion(ticket.sourceRow, [now, nextStatus, nextStatus === "RESOLVED" ? now : "", input.resolutionNotes ?? ticket.resolutionNotes ?? "", staff, nextStatus === "RESOLVED" ? "TRUE" : "FALSE"]) };
   }
