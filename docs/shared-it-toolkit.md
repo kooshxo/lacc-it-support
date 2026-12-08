@@ -30,3 +30,5 @@ Expected assets for `1.0.0`:
 Use a fresh `powershell.exe -NoProfile` or `pwsh -NoProfile` process on Windows to verify import and command discovery without relying on personal aliases. Exercise remote session reuse, worker status, package transfer integrity, and updater `-WhatIf` with synthetic session shims. Do not run privileged AD, Exchange, worker update, restore, or deployment actions during acceptance. Keep the worker's pinned Simulation mode unchanged.
 
 Real Preview package download requires both the Preview-only token and a published private release. A successful anonymous `401` response only verifies that the route requires a session; it does not prove a Super Admin download. Record the authenticated package hash and install/update/uninstall results separately from synthetic CI results.
+
+Before final toolkit acceptance, review the [Production reconciliation gate](./production-reconciliation.md). It records the deployed source comparison, conflict resolutions, retained ticket and inventory behavior, and remaining build verification.
