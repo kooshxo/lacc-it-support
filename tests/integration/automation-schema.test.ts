@@ -190,11 +190,18 @@ describe("automation PostgreSQL constraints", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("requires independent approval metadata for WindowsLab cardholder jobs", async () => {
+  it("requires independent approval metadata for WindowsLab AD and cardholder jobs", async () => {
     await expect(
       pool.query(
         "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('IDFLOW_CARDHOLDER_CREATE', 'QUEUED', $1, $2, $3, $4, 'WindowsLab', false)",
         [requesterId, randomUUID(), { staffName: "Synthetic", department: "Test", title: "Fixture" }, "f".repeat(64)],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      pool.query(
+        "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('AD_ACCOUNT_CREATE', 'QUEUED', $1, $2, $3, $4, 'WindowsLab', false)",
+        [requesterId, randomUUID(), { displayName: "Synthetic Fixture" }, "e".repeat(64)],
       ),
     ).rejects.toMatchObject({ code: "23514" });
   });

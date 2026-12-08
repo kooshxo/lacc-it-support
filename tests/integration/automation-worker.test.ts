@@ -90,7 +90,7 @@ describe("automation worker broker", () => {
     );
   });
 
-  it("separates simulated traffic from approved WindowsLab jobs and workers", async () => {
+  it("keeps Simulation jobs out of WindowsLab and rejects WindowsLab Exchange submissions", async () => {
     const simulationJobId = await submitMailboxJob();
     const liveId = `lab-${randomUUID()}`;
     const token = `lab-token-${randomUUID()}-${randomUUID()}`;
@@ -103,26 +103,11 @@ describe("automation worker broker", () => {
     vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
     try {
       await expect(claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab")).resolves.toBeNull();
-      const liveJobId = await submitMailboxJob();
-      await expect(
-        getPool().query("UPDATE automation_jobs SET execution_mode='Simulation' WHERE id=$1", [liveJobId]),
-      ).rejects.toThrow("execution mode is immutable");
+      await expect(submitMailboxJob()).rejects.toThrow("Expected a new job.");
       const simulatedWorker = await authenticateAutomationWorker(exchangeToken);
       await expect(claimNextAutomationJob(simulatedWorker!)).resolves.toBeNull();
       vi.stubEnv("VERCEL_ENV", "production");
       await expect(claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab")).resolves.toBeNull();
-      vi.stubEnv("VERCEL_ENV", undefined);
-      const claim = await claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab");
-      expect(claim).toMatchObject({ jobId: liveJobId, executionMode: "WindowsLab" });
-      expect(claim?.jobId).not.toBe(simulationJobId);
-      await completeAutomationJob(live!, claim!.jobId, claim!.leaseToken, {
-        outcome: "SUCCEEDED",
-        summary: "Synthetic lab adapter confirmation.",
-      });
-      await expect(getAutomationJobStatus(requester, liveJobId)).resolves.toMatchObject({
-        executionMode: "WINDOWS_LAB",
-        status: "COMPLETED",
-      });
     } finally {
       vi.unstubAllEnvs();
       const simulatedWorker = await authenticateAutomationWorker(exchangeToken);

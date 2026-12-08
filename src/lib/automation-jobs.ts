@@ -103,14 +103,14 @@ export async function submitAutomationJob(
   if (
     executionMode === "WindowsLab" &&
     (process.env.VERCEL_ENV === "production" ||
+      request.jobType === "EXCHANGE_MAILBOX_ENABLE" ||
+      request.jobType === "EMPLOYEE_ONBOARDING" ||
       (windowsLabCardholderRequest && process.env.AUTOMATION_IDFLOW_ENABLED !== "true") ||
-      operations.includes("IDFLOW_BADGE_PRINT") ||
-      (request.jobType === "EMPLOYEE_ONBOARDING" &&
-        (request.parameters.createCardholder || request.parameters.printBadge)))
+      operations.includes("IDFLOW_BADGE_PRINT"))
   )
     return { kind: "forbidden" };
   const approvalRequired =
-    windowsLabCardholderRequest ||
+    executionMode === "WindowsLab" ||
     operations.some((operation) =>
       requiresIndependentApproval(actor.role as "TECHNICIAN" | "ADMIN" | "SUPER_ADMIN", operation),
     );

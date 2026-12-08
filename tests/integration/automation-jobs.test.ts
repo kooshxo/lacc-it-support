@@ -44,12 +44,13 @@ const superAdmin: Employee = {
 async function createApprovalRequiredJob(
   request: ReturnType<typeof automationJobRequestSchema.parse>,
   requester: Employee = admin,
+  executionMode: "Simulation" | "WindowsLab" = "Simulation",
 ) {
   const id = randomUUID();
   const payloadSha256 = hashAutomationJob(request.jobType, request.parameters);
   await getPool().query(
-    "INSERT INTO automation_jobs (id, job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required) VALUES ($1, $2, 'PENDING_APPROVAL', $3, $4, $5, $6, true)",
-    [id, request.jobType, requester.applicationUserId, randomUUID(), request.parameters, payloadSha256],
+    "INSERT INTO automation_jobs (id, job_type, status, requester_id, idempotency_key, payload, payload_sha256, approval_required, execution_mode) VALUES ($1, $2, 'PENDING_APPROVAL', $3, $4, $5, $6, true, $7)",
+    [id, request.jobType, requester.applicationUserId, randomUUID(), request.parameters, payloadSha256, executionMode],
   );
   await getPool().query(
     "INSERT INTO automation_approvals (job_id, job_type, requester_id, status, payload_sha256) VALUES ($1, $2, $3, 'PENDING', $4)",
@@ -423,20 +424,107 @@ describe("automation job submission", () => {
     await expect(getAutomationJobStatus(technician, submission.job.id)).resolves.toBeNull();
   });
 
-  it("pins WindowsLab execution at submission and never relabels existing simulation requests", async () => {
+  it("allows only standalone AD and ID Flow requests in WindowsLab", async () => {
     vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
+    vi.stubEnv("AUTOMATION_IDFLOW_ENABLED", "true");
     try {
-      const request = automationJobRequestSchema.parse({
+      const exchange = automationJobRequestSchema.parse({
         jobType: "EXCHANGE_MAILBOX_ENABLE",
         parameters: { userPrincipalName: "lab@example.test" },
+      });
+      await expect(submitAutomationJob(admin, exchange, randomUUID())).resolves.toEqual({ kind: "forbidden" });
+
+      const onboarding = automationJobRequestSchema.parse({
+        jobType: "EMPLOYEE_ONBOARDING",
+        parameters: {
+          employee: {
+            givenName: "Synthetic",
+            surname: "Lab",
+            displayName: "Synthetic Lab",
+            samAccountName: "synthetic.lab",
+            userPrincipalName: "synthetic.lab@example.test",
+            email: "synthetic.lab@example.test",
+            department: "Testing",
+            title: "Fixture",
+          },
+          createAdAccount: true,
+          createMailbox: false,
+          createCardholder: false,
+          printBadge: false,
+        },
+      });
+      await expect(submitAutomationJob(admin, onboarding, randomUUID())).resolves.toEqual({ kind: "forbidden" });
+
+      const request = automationJobRequestSchema.parse({
+        jobType: "AD_ACCOUNT_CREATE",
+        parameters: {
+          givenName: "Synthetic",
+          surname: "Lab",
+          displayName: "Synthetic Lab",
+          samAccountName: "synthetic.lab",
+          userPrincipalName: "synthetic.lab@example.test",
+          email: "synthetic.lab@example.test",
+          department: "Testing",
+          title: "Fixture",
+        },
       });
       const submitted = await submitAutomationJob(admin, request, randomUUID());
       if (submitted.kind !== "created") throw new Error("Expected a new job.");
       expect(submitted.job.executionMode).toBe("WINDOWS_LAB");
+      expect(submitted.job.status).toBe("PENDING_APPROVAL");
+      await expect(decideAutomationJob(superAdmin, submitted.job.id, "APPROVED")).resolves.toMatchObject({
+        kind: "decided",
+        job: { status: "QUEUED", executionMode: "WINDOWS_LAB" },
+      });
       vi.stubEnv("AUTOMATION_EXECUTION_MODE", "Simulation");
       await expect(getAutomationJobStatus(admin, submitted.job.id)).resolves.toMatchObject({
         executionMode: "WINDOWS_LAB",
       });
+      await expect(
+        getPool().query("UPDATE automation_jobs SET execution_mode = 'Simulation' WHERE id = $1", [submitted.job.id]),
+      ).rejects.toThrow("execution mode is immutable");
+      await getPool().query("UPDATE automation_jobs SET status = 'CANCELLED' WHERE id = $1", [submitted.job.id]);
+      await getPool().query(
+        "UPDATE automation_job_steps SET status = 'CANCELLED' WHERE job_id = $1 AND status = 'PENDING'",
+        [submitted.job.id],
+      );
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("does not claim approved Exchange jobs in WindowsLab even when the worker advertises Exchange", async () => {
+    vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
+    vi.stubEnv("VERCEL_ENV", "");
+    try {
+      const request = automationJobRequestSchema.parse({
+        jobType: "EXCHANGE_MAILBOX_ENABLE",
+        parameters: { userPrincipalName: "blocked@example.test" },
+      });
+      const jobId = await createApprovalRequiredJob(request, admin, "WindowsLab");
+      await expect(decideAutomationJob(superAdmin, jobId, "APPROVED")).resolves.toMatchObject({ kind: "decided" });
+
+      const workerId = `windows-lab-${randomUUID()}`;
+      await getPool().query(
+        "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['AD_ACCOUNT_CREATE', 'EXCHANGE_MAILBOX_ENABLE', 'IDFLOW_CARDHOLDER_CREATE', 'EMPLOYEE_ONBOARDING'], 'WindowsLab')",
+        [workerId, randomUUID().replaceAll("-", "").padEnd(64, "a")],
+      );
+      await expect(
+        claimNextAutomationJob(
+          {
+            workerId,
+            capabilities: [
+              "AD_ACCOUNT_CREATE",
+              "EXCHANGE_MAILBOX_ENABLE",
+              "IDFLOW_CARDHOLDER_CREATE",
+              "EMPLOYEE_ONBOARDING",
+            ],
+            executionMode: "WindowsLab",
+          },
+          ["AD_ACCOUNT_CREATE", "EXCHANGE_MAILBOX_ENABLE", "IDFLOW_CARDHOLDER_CREATE", "EMPLOYEE_ONBOARDING"],
+          "WindowsLab",
+        ),
+      ).resolves.toBeNull();
     } finally {
       vi.unstubAllEnvs();
     }

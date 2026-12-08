@@ -86,7 +86,12 @@ export async function claimNextAutomationJob(
       return null;
     }
     const capabilities = activeWorker.rows[0]?.capabilities?.filter(
-      (capability) => requestedCapabilities.includes(capability) && isSupportedAutomationJobType(capability),
+      (capability) =>
+        requestedCapabilities.includes(capability) &&
+        isSupportedAutomationJobType(capability) &&
+        (executionMode !== "WindowsLab" ||
+          capability === "AD_ACCOUNT_CREATE" ||
+          capability === "IDFLOW_CARDHOLDER_CREATE"),
     );
     if (
       executionMode === "WindowsLab" &&
