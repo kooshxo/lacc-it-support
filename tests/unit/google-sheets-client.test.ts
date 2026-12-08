@@ -120,4 +120,20 @@ describe("Google Sheets API errors", () => {
 
     expect(fetch).toHaveBeenCalledTimes(3);
   });
+
+  it("checks row identity and version against the Production response headers", async () => {
+    const headers = ["Z\u0001 ", "Full Name / Nombre y apellido", "Extension # / # de extensión", "LACC's Cellphone contact # / # de celular del Centro para contacto", "LACC's e-mail / Correo Electrónico del LACC", "In which department do you work?", "In which site is the support needed? / En que edificio se necesita el soporte?", "Please provide us with more detail of your request?", "Please check all IT needs", "Your supervisor's LACC's e-mail", "Was it solved?", "Type of propblem?", "How did the problem was solved?", "", "please inidcate the date of when the case was solved", "Completed with time Stamp", "", "Staff working the request", "Ticket Number"];
+    const values = ["12/4/2026 12:00:00", "Requester", "1234", "302-555-0100", "requester@example.invalid", "Operations", "Main Building", "No Wi-Fi", "Laptop", "supervisor@example.invalid", "FALSE", "Network", "Reset adapter", "", "", "12/4/2026 12:10:00", "", "Tech A", "ticket-43"];
+    vi.mocked(fetch)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ values: [headers] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ values: [values] })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ totalUpdatedCells: 1 })));
+
+    await updateGoogleSheetIntakeRow(43, [["K", "TRUE"]], {
+      timestamp: values[0], email: values[4], ticketId: values[18],
+      version: ticketMetadataVersion(43, [values[15], "", values[14], values[12], values[17], values[10]]),
+    });
+
+    expect(fetch).toHaveBeenCalledTimes(3);
+  });
 });

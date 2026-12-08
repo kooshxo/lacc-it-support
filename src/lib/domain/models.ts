@@ -62,6 +62,13 @@ export interface Ticket {
   requesterIdentityVerified?: boolean;
   sourceFormId?: string;
   sourceFormResponseId?: string;
+  /** Employee-entered values read from the source submission, kept separate from workflow metadata. */
+  submittedFields?: Array<{
+    label: string;
+    value: string;
+    section: "contact" | "location" | "request" | "other";
+    link?: "tel" | "mailto";
+  }>;
 }
 
 export interface TicketMessage {

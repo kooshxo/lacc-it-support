@@ -28,20 +28,59 @@ function columns(headers: unknown[]): Columns {
     return index < 0 ? undefined : index;
   };
   return {
-    timestamp: find((v) => v.startsWith("timestamp")), email: find((v) => v.includes("lacc work email")),
-    department: find((v) => v.startsWith("department")), phone: find((v) => v.startsWith("phone"), false),
-    extension: find((v) => v.startsWith("extension"), false), category: find((v) => v.startsWith("what do you need")),
-    problem: find((v) => v.startsWith("describe your problem"), false), access: find((v) => v.startsWith("describe the badge"), false),
-    site: find((v) => v.startsWith("site / building"), false), name: find((v) => v.startsWith("requester full name"), false),
-    resolved: find((v) => v === "resolved" || v === "resolved?" || v === "resolved ?", false), staff: find((v) => v.startsWith("staff resolved"), false),
-    ticketId: find((v) => v === "ticket id", false), status: find((v) => v === "status", false),
-    resolvedAt: find((v) => v === "resolved at", false), resolvedAtIso: find((v) => v === "resolved at iso", false), resolution: find((v) => v === "resolution notes", false), legacyResolution: find((v) => v === "resolution details", false), updatedAt: find((v) => v === "last updated at", false),
+    // The Production response sheet's timestamp header is malformed in column A.
+    timestamp: find((v) => v.startsWith("timestamp"), false) ?? (normalized[0] === "z\u0001" ? 0 : find((v) => v.startsWith("timestamp"))),
+    email: find((v) => v.includes("lacc work email") || v.startsWith("lacc's e-mail")),
+    department: find((v) => v.startsWith("department") || v.startsWith("in which department"), false),
+    phone: find((v) => v.startsWith("phone") || v.startsWith("lacc's cellphone"), false),
+    extension: find((v) => v.startsWith("extension"), false),
+    category: find((v) => v.startsWith("type of problem") || v.startsWith("type of propblem"), false) ?? find((v) => v.startsWith("what do you need"), false),
+    problem: find((v) => v.startsWith("describe your problem") || v.startsWith("please provide us with more detail"), false),
+    access: find((v) => v.startsWith("describe the badge"), false),
+    site: find((v) => v.startsWith("site / building") || v.startsWith("in which site"), false),
+    name: find((v) => v.startsWith("requester full name") || v.startsWith("full name"), false),
+    supervisorEmail: find((v) => v.startsWith("your supervisor"), false),
+    resolved: find((v) => v === "resolved" || v === "resolved?" || v === "resolved ?" || v.startsWith("was it solved"), false),
+    staff: find((v) => v.startsWith("staff resolved") || v.startsWith("staff working the request"), false),
+    ticketId: find((v) => v === "ticket id" || v === "ticket number", false),
+    status: find((v) => v === "status", false),
+    resolvedAt: find((v) => v === "resolved at" || v.startsWith("please in"), false),
+    resolvedAtIso: find((v) => v === "resolved at iso", false),
+    resolution: find((v) => v === "resolution notes" || v.startsWith("how did the problem"), false),
+    legacyResolution: find((v) => v === "resolution details", false),
+    updatedAt: find((v) => v === "last updated at" || v.startsWith("completed with time"), false),
   };
+}
+
+function submittedFields(headers: unknown[], row: unknown[], c: Columns): NonNullable<Ticket["submittedFields"]> {
+  const workflowField = /^(?:was it solved\??|resolved\??|status|staff resolved|staff working the request|ticket id|ticket number|resolved at|please in|resolved at iso|completed with time|last updated at|resolution details|resolution notes|how did the problem)/;
+  return headers.flatMap((rawHeader, index) => {
+    const value = field(row, index);
+    const header = String(rawHeader ?? "").trim().toLowerCase();
+    if (!value || index === c.timestamp || workflowField.test(header)) return [];
+    const textLabel = header.split(" / ")[0].replace(/[?.:]+$/, "").trim();
+    let label = textLabel.charAt(0).toUpperCase() + textLabel.slice(1);
+    let section: NonNullable<Ticket["submittedFields"]>[number]["section"] = "other";
+    let link: "tel" | "mailto" | undefined;
+    if (header.startsWith("full name") || header.startsWith("requester full name")) { label = "Full name"; section = "contact"; }
+    else if (header.startsWith("lacc's e-mail") || header.includes("lacc work email")) { label = "Work email"; section = "contact"; link = "mailto"; }
+    else if (header.startsWith("lacc's cellphone") || header.startsWith("phone")) { label = "Phone"; section = "contact"; link = "tel"; }
+    else if (header.startsWith("extension")) { label = "Extension"; section = "contact"; }
+    else if (header.startsWith("your supervisor")) { label = "Supervisor email"; section = "contact"; link = "mailto"; }
+    else if (header.startsWith("department") || header.startsWith("in which department")) { label = "Department"; section = "location"; }
+    else if (header.startsWith("site / building") || header.startsWith("in which site")) { label = "Location"; section = "location"; }
+    else if (header.startsWith("what do you need") || header.includes("check all it needs")) { label = "Requested IT needs"; section = "request"; }
+    else if (header.startsWith("describe your problem") || header.startsWith("please provide us with more detail")) { label = "Request details"; section = "request"; }
+    else if (header.startsWith("type of problem") || header.startsWith("type of propblem")) { label = "Request type"; section = "request"; }
+    else if (header.startsWith("describe the badge")) { label = "Access details"; section = "request"; }
+    else section = "other";
+    return [{ label, value, section, ...(link ? { link } : {}) }];
+  });
 }
 
 type IntakeTicket = Ticket & { sourceRow: number };
 
-function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket | null {
+function ticketFrom(row: unknown[], sourceRow: number, c: Columns, headers: unknown[]): IntakeTicket | null {
   const created = asDate(field(row, c.timestamp));
   if (!created) return null;
   const requesterEmail = field(row, c.email).toLowerCase();
@@ -61,7 +100,7 @@ function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket
     requesterEmail,
     requesterName: field(row, c.name) || requesterEmail || "Unidentified requester",
     subject: needs || detail.slice(0, 100) || "IT support request",
-    description: detail || needs || "No additional details supplied.",
+    description: detail,
     category: needs || "General IT",
     priority: "P3" as Priority,
     status: statusFor(status, solved),
@@ -82,13 +121,14 @@ function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket
     sourceSolvedValue: solved,
     sourceSolvedDate: resolvedAt,
     completionTimestamp: resolvedAt,
+    submittedFields: submittedFields(headers, row, c),
   };
   ticket.status = statusFor(status, solved);
   return ticket;
 }
 
 export class GoogleSheetTicketRepository implements TicketRepository {
-  private async tickets() { const table = await readGoogleSheetIntakeTable(); const c = columns(table.headers); return table.rows.map((row, index) => ticketFrom(row, index + 2, c)).filter((ticket): ticket is IntakeTicket => ticket !== null); }
+  private async tickets() { const table = await readGoogleSheetIntakeTable(); const c = columns(table.headers); return table.rows.map((row, index) => ticketFrom(row, index + 2, c, table.headers)).filter((ticket): ticket is IntakeTicket => ticket !== null); }
 
   async getEmployeeByEmail(email: string): Promise<Employee | null> {
     const normalized = email.trim().toLowerCase();
