@@ -15,7 +15,8 @@ const pool = url ? new Pool({ connectionString: url, max: 4 }) : undefined;
 const actor: Employee = { employeeUid:"shared-it",email:"it-staff@shared.invalid",displayName:"IT Staff",departmentUid:"IT",locationUid:"",role:"IT_AGENT",active:true };
 
 function ticket(uid: string, overrides: Partial<Ticket> = {}): Ticket {
-  return { ticketUid:uid,ticketNumber:`LACC-${uid}`,operationUid:`create-${uid}`,requesterUid:"employee-1",requesterEmail:"employee@thelatincenter.org",requesterName:"Test Requester",subject:"VPN access",description:"VPN disconnects during work.",category:"Network",priority:"P3",status:"NEW",assigneeUid:"legacy-assignee-value",departmentUid:"IT",locationUid:"Main Building",assetUid:"",impact:"ONE",workBlocked:true,workaroundAvailable:false,createdAt:"2026-08-01T12:00:00.000Z",updatedAt:"2026-08-01T12:00:00.000Z",resolvedAt:"",version:1,...overrides };
+  const now = new Date().toISOString();
+  return { ticketUid:uid,ticketNumber:`LACC-${uid}`,operationUid:`create-${uid}`,requesterUid:"employee-1",requesterEmail:"employee@thelatincenter.org",requesterName:"Test Requester",subject:"VPN access",description:"VPN disconnects during work.",category:"Network",priority:"P3",status:"NEW",assigneeUid:"legacy-assignee-value",departmentUid:"IT",locationUid:"Main Building",assetUid:"",impact:"ONE",workBlocked:true,workaroundAvailable:false,createdAt:now,updatedAt:now,resolvedAt:"",version:1,...overrides };
 }
 
 async function seed(item: Ticket) {
@@ -67,18 +68,18 @@ describePg("SQL ticket management persistence", () => {
     expect(persistedPriority).toMatchObject({status:"NEW",priority:"P2",resolutionNotes:"Existing resolution context"});
 
     const active = await repo.updateTicket(item.ticketUid,{expectedVersion:2,operationUid:"edit-received",status:"NEW"},actor);
-    expect(active).toMatchObject({status:"NEW",priority:"P2",resolutionNotes:"Existing resolution context"});
-    const solved = await repo.updateTicket(item.ticketUid,{expectedVersion:3,operationUid:"edit-solve",status:"RESOLVED",priority:"P2",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"},actor);
+    expect(active).toMatchObject({status:"NEW",priority:"P2",resolutionNotes:"Existing resolution context",version:2});
+    const solved = await repo.updateTicket(item.ticketUid,{expectedVersion:2,operationUid:"edit-solve",status:"RESOLVED",priority:"P2",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"},actor);
     expect(solved).toMatchObject({status:"RESOLVED",priority:"P2",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"});
     expect(Number.isNaN(Date.parse(solved.resolvedAt))).toBe(false);
     const resolutionAt = solved.resolvedAt;
 
-    const onlyPriority = await repo.updateTicket(item.ticketUid,{expectedVersion:4,operationUid:"edit-solved-priority",status:"RESOLVED",priority:"P1",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"},actor);
+    const onlyPriority = await repo.updateTicket(item.ticketUid,{expectedVersion:3,operationUid:"edit-solved-priority",status:"RESOLVED",priority:"P1",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"},actor);
     expect(onlyPriority.resolvedAt).toBe(resolutionAt);
     const detail = await repo.getTicketByNumber(item.ticketNumber,actor);
     expect(detail?.ticket).toMatchObject({status:"RESOLVED",priority:"P1",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"});
 
-    const reopened = await repo.updateTicket(item.ticketUid,{expectedVersion:5,operationUid:"edit-reopen",status:"NEW"},actor);
+    const reopened = await repo.updateTicket(item.ticketUid,{expectedVersion:4,operationUid:"edit-reopen",status:"NEW"},actor);
     expect(reopened).toMatchObject({status:"NEW",priority:"P1",completedBy:"",resolvedAt:""});
     expect(isTicketResolved(reopened)).toBe(false);
     const preserved = (await pool!.query<{data:Ticket}>("SELECT data FROM lacc_tickets WHERE uid=$1",[historical.ticketUid])).rows[0].data;
