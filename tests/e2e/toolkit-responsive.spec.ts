@@ -36,6 +36,9 @@ test("Super Admin toolkit section fits mobile and desktop widths", async ({ page
   );
   await page.reload();
   await page.getByText("Version 1.0.0").waitFor();
+  const installCommand = await page.getByRole("heading", { name: "Install" }).locator("xpath=following-sibling::pre").first().innerText();
+  expect(installCommand.indexOf("Get-FileHash")).toBeGreaterThanOrEqual(0);
+  expect(installCommand.indexOf("Get-FileHash")).toBeLessThan(installCommand.indexOf("Expand-Archive"));
   await page.getByText("Command reference: all 54 commands").click();
   await expect(page.getByText("Get-LaccSessions", { exact: false })).toBeVisible();
   const downloadPromise = page.waitForEvent("download");
