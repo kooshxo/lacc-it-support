@@ -149,3 +149,20 @@ Requires .NET 10, PostgreSQL 17 binaries, and Node.js 24 or newer. On Apple Sili
 Return to the Admin tab and check the job ID until `COMPLETED` and `SIMULATION_ONLY` appear. Every AD, Exchange, cardholder and badge step is simulated. Use `localhost` links as shown; the development server canonicalizes request URLs to that hostname. The instances bind only to loopback. Stop with Ctrl+C. Never use this fixture identity mechanism on Vercel.
 
 `pnpm test:roles` runs this real browser → portal → local PostgreSQL → fake .NET worker flow, including a lost-response retry. Install Chromium once with `pnpm exec playwright install chromium`. Hosted Preview still uses the existing isolated `lacc-unified-preview` Neon database and the dedicated synthetic spreadsheet; it requires Preview-scoped connections and individual OAuth accounts configured directly in Vercel. This local preview does not contact either hosted data source.
+
+
+## IT ecosystem documentation and operator toolkit
+
+The IT portal is intended to be the internal, role-restricted entry point for operations documentation and approved administrative tooling. The handbook scope includes infrastructure inventory and discovery evidence; system topology and dependencies; directory services (AD, DNS, DHCP and Group Policy); networking and remote access; messaging; databases; storage; virtualization; backup and recovery; automation; failure impact and recovery order; security; operational runbooks; and known discovery gaps. Application coverage includes ticket intake, inventory and custody, agreements, onboarding, identity and authorization, integration contracts, testing and release procedures.
+
+Automation documentation on the integration branch:
+
+- [Current automation checkpoint](docs/automation/checkpoint.md) — deployment and acceptance state; check the latest dated evidence before using historical notes.
+- [Automation architecture](docs/automation/architecture.md), [security](docs/automation/security.md), and [deployment](docs/automation/deployment.md).
+- [Windows lab acceptance](docs/automation/windows-lab.md) and [administrator discovery](docs/automation/administrator-discovery.md) — controlled validation procedures, not authorization to execute.
+
+The planned shared operator toolkit will consolidate remote sessions, worker release staging and verification, worker health and recovery, directory and messaging administration, development/release checks, and integration diagnostics. The companion private automation repository is the intended home for the versioned command reference, modules, and release artifacts. Personal workstation aliases and developer convenience settings are not shared toolkit dependencies; authorized operators may use any supported administrative workstation.
+
+**Planned distribution:** a Super Admin-only toolkit page in the portal, integrated with the ecosystem handbook, will show release/version information, role eligibility, authenticated downloads, installation/update instructions, and command documentation appropriate to the operator. Server-side authorization must protect every download or installation endpoint; hiding navigation is not authorization. Use immutable releases with integrity checks, explicit confirmation for changes, and documented rollback. Never embed credentials, grant operating-system privileges, change execution policy, or bypass independent approvals during installation. Local commands must rely on actual delegated infrastructure permissions; a portal role is not a substitute for Windows or directory authorization. Downloaded tools cannot be revoked simply by hiding the page.
+
+This is a planned toolkit capability, not an installed or released feature. Keep privileged source, internal endpoint configuration, operational secrets, and installation payloads out of the public repository. The existing automation and ticketing release tracks must remain isolated while toolkit development and the infrastructure ownership transfer are prepared.
