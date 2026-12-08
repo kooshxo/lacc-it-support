@@ -55,7 +55,7 @@ export function MobileNav({
         onClick={() => setOpen(!open)}
         aria-expanded={open}
         aria-label={open ? "Close navigation" : "Open navigation"}
-        className="grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+        className="relative z-[60] grid size-10 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
       >
         {open ? <X className="size-5" /> : <Menu className="size-5" />}
       </button>

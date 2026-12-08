@@ -14,6 +14,7 @@ const pgBin = process.env.PG_BINDIR ?? (process.platform === "darwin" ? "/opt/ho
 const pg = (name) => path.join(pgBin, name);
 const workerRoot = process.env.LACC_WORKER_ROOT ?? path.resolve(root, "../LACC.Exchange.Automation");
 const roles = ["TECHNICIAN", "ADMIN", "SUPER_ADMIN"];
+const approvalUiOnly = process.argv.includes("--approval-ui-only");
 const workerApiPort = Number(process.env.LOCAL_FIXTURE_WORKER_PORT ?? 5080);
 const children = [];
 const baseEnvironment = {
@@ -126,7 +127,7 @@ try {
     });
   }
   const workerDll = path.join(workerRoot, "LACC.Exchange.Worker/bin/Release/net10.0/LACC.Exchange.Worker.dll");
-  await access(workerDll);
+  if (!approvalUiOnly) await access(workerDll);
   directory = await mkdtemp("/tmp/lacc-local-ui-");
   const socket = path.join(directory, "socket");
   await mkdir(socket);
@@ -228,8 +229,10 @@ try {
       ],
     ],
   );
-  for (const [index, role] of roles.entries()) {
-    start("pnpm", ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", String(3111 + index)], {
+  const fixtureRoles = approvalUiOnly ? [[2, "SUPER_ADMIN"]] : roles.map((role, index) => [index, role]);
+  for (const [index, role] of fixtureRoles) {
+    const port = approvalUiOnly ? 3113 : 3111 + index;
+    start("pnpm", ["exec", "next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(port)], {
       NODE_ENV: "development",
       AUTH_BYPASS: "true",
       LOCAL_FIXTURE_ROLE: role,
@@ -242,47 +245,51 @@ try {
       NOTIFICATIONS_ENABLED: "false",
       NEXT_TELEMETRY_DISABLED: "1",
     });
-    await ready(3111 + index);
+    await ready(port);
   }
-  start("pnpm", ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "3114"], {
-    NODE_ENV: "development",
-    AUTH_BYPASS: "true",
-    DEMO_USER_EMAIL: "employee@thelatincenter.org",
-    AUTH_SECRET: randomUUID() + randomUUID(),
-    DATA_BACKEND: "fixture",
-    TICKET_BACKEND: "fixture",
-    NEXT_DIST_DIR: ".next-local-employee",
-    NOTIFICATIONS_ENABLED: "false",
-    NEXT_TELEMETRY_DISABLED: "1",
-  });
-  await ready(3114, "/dashboard");
-  start("pnpm", ["exec", "next", "dev", "--hostname", "127.0.0.1", "--port", "3115"], {
-    NODE_ENV: "development",
-    AUTH_BYPASS: "false",
-    AUTH_SECRET: randomUUID() + randomUUID(),
-    DATA_BACKEND: "fixture",
-    TICKET_BACKEND: "fixture",
-    NEXT_DIST_DIR: ".next-local-anonymous",
-    NOTIFICATIONS_ENABLED: "false",
-    NEXT_TELEMETRY_DISABLED: "1",
-  });
-  await ready(3115, "/api/health", true);
-  await mkdir(path.join(directory, "worker-home"));
-  start("dotnet", [workerDll], {
-    HOME: path.join(directory, "worker-home"),
-    APPDATA: path.join(directory, "worker-home"),
-    DOTNET_CLI_HOME: path.join(directory, "worker-home"),
-    ASPNETCORE_ENVIRONMENT: "Development",
-    DOTNET_ENVIRONMENT: "Development",
-    Worker__ApiPort: String(workerApiPort),
-    AUTOMATION_BROKER_URL: "http://127.0.0.1:3111/",
-    AUTOMATION_WORKER_TOKEN: workerToken,
-    Exchange__Adapter: "Fake",
-    JobStorage__ConnectionString: `Data Source=${path.join(directory, "worker.db")}`,
-    Logging__LogLevel__Default: "Warning",
-  });
-  for (const [index, role] of roles.entries()) console.log(`${role}: http://localhost:${3111 + index}/automation`);
-  console.log("Local roles ready. All infrastructure operations are simulated. Press Ctrl+C to stop.");
+  if (!approvalUiOnly)
+    start("pnpm", ["exec", "next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3114"], {
+      NODE_ENV: "development",
+      AUTH_BYPASS: "true",
+      DEMO_USER_EMAIL: "employee@thelatincenter.org",
+      AUTH_SECRET: randomUUID() + randomUUID(),
+      DATA_BACKEND: "fixture",
+      TICKET_BACKEND: "fixture",
+      NEXT_DIST_DIR: ".next-local-employee",
+      NOTIFICATIONS_ENABLED: "false",
+      NEXT_TELEMETRY_DISABLED: "1",
+    });
+  if (!approvalUiOnly) await ready(3114, "/dashboard");
+  if (!approvalUiOnly)
+    start("pnpm", ["exec", "next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3115"], {
+      NODE_ENV: "development",
+      AUTH_BYPASS: "false",
+      AUTH_SECRET: randomUUID() + randomUUID(),
+      DATA_BACKEND: "fixture",
+      TICKET_BACKEND: "fixture",
+      NEXT_DIST_DIR: ".next-local-anonymous",
+      NOTIFICATIONS_ENABLED: "false",
+      NEXT_TELEMETRY_DISABLED: "1",
+    });
+  if (!approvalUiOnly) await ready(3115, "/api/health", true);
+  if (!approvalUiOnly) await mkdir(path.join(directory, "worker-home"));
+  if (!approvalUiOnly)
+    start("dotnet", [workerDll], {
+      HOME: path.join(directory, "worker-home"),
+      APPDATA: path.join(directory, "worker-home"),
+      DOTNET_CLI_HOME: path.join(directory, "worker-home"),
+      ASPNETCORE_ENVIRONMENT: "Development",
+      DOTNET_ENVIRONMENT: "Development",
+      Worker__ApiPort: String(workerApiPort),
+      AUTOMATION_BROKER_URL: "http://127.0.0.1:3111/",
+      AUTOMATION_WORKER_TOKEN: workerToken,
+      Exchange__Adapter: "Fake",
+      JobStorage__ConnectionString: `Data Source=${path.join(directory, "worker.db")}`,
+      Logging__LogLevel__Default: "Warning",
+    });
+  for (const [index, role] of fixtureRoles)
+    console.log(`${role}: http://localhost:${approvalUiOnly ? 3113 : 3111 + index}/automation`);
+  console.log("Local synthetic preview ready. No connected systems are used. Press Ctrl+C to stop.");
 } catch (error) {
   console.error(error instanceof Error ? error.message : "The local fixture preview failed.");
   process.exitCode = 1;
