@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { hasValidProviderIdentity, shouldUseDevelopmentAuthBypass } from "@/lib/auth-policy";
+import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
+import { entraProviderOptions } from "@/lib/entra-provider-options";
 
 const tenantId = "tenant-123";
 
@@ -33,5 +35,11 @@ describe("staff sign-in policy", () => {
       false,
     );
     expect(hasValidProviderIdentity({ provider: "unknown", googleSubject: "subject" }, tenantId)).toBe(false);
+  });
+
+  it("asks Entra to show the account picker during sign-in", () => {
+    const provider = MicrosoftEntraID(entraProviderOptions(tenantId, "client-id", "client-secret"));
+
+    expect(provider.options?.authorization).toMatchObject({ params: { prompt: "select_account" } });
   });
 });

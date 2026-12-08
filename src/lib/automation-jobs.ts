@@ -24,6 +24,15 @@ export interface AutomationJobStatus {
   attemptCount: number;
   createdAt: string;
   executionMode: "SIMULATION_ONLY" | "WINDOWS_LAB";
+  operationResults: AutomationOperationResult[];
+}
+
+export interface AutomationOperationResult {
+  stepKey: string;
+  status: string;
+  attemptCount: number;
+  outcome: Record<string, unknown>;
+  updatedAt: string;
 }
 
 export interface PendingAutomationJob extends AutomationJobStatus {
@@ -68,6 +77,7 @@ function toJobStatus(row: JobRow): AutomationJobStatus {
     attemptCount: row.attempt_count,
     createdAt: row.created_at.toISOString(),
     executionMode: row.execution_mode === "WindowsLab" ? "WINDOWS_LAB" : "SIMULATION_ONLY",
+    operationResults: [],
   };
 }
 
@@ -227,7 +237,28 @@ export async function getAutomationJobStatus(actor: Employee, jobId: string): Pr
     "SELECT jobs.id, jobs.job_type, jobs.status, jobs.payload_sha256, jobs.payload, jobs.attempt_count, jobs.created_at, jobs.execution_mode FROM automation_jobs jobs WHERE jobs.id = $1 AND (jobs.requester_id = $2 OR $3 = 'SUPER_ADMIN')",
     [jobId, actor.applicationUserId, actor.role],
   );
-  return result.rows[0] ? toJobStatus(result.rows[0]) : null;
+  const job = result.rows[0];
+  if (!job) return null;
+  const steps = await getPool().query<{
+    step_key: string;
+    status: string;
+    attempt_count: number;
+    outcome: Record<string, unknown>;
+    updated_at: Date;
+  }>(
+    "SELECT step_key, status, attempt_count, outcome, updated_at FROM automation_job_steps WHERE job_id = $1 ORDER BY CASE step_key WHEN 'ad-account' THEN 1 WHEN 'exchange-mailbox' THEN 2 WHEN 'idflow-cardholder' THEN 3 ELSE 4 END",
+    [jobId],
+  );
+  return {
+    ...toJobStatus(job),
+    operationResults: steps.rows.map((step) => ({
+      stepKey: step.step_key,
+      status: step.status,
+      attemptCount: step.attempt_count,
+      outcome: step.outcome,
+      updatedAt: step.updated_at.toISOString(),
+    })),
+  };
 }
 
 export async function listPendingAutomationJobs(actor: Employee): Promise<PendingAutomationJob[] | null> {

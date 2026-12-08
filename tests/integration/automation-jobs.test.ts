@@ -396,6 +396,32 @@ describe("automation job submission", () => {
     });
   });
 
+  it("returns readable operation outcomes only after the job is authorized", async () => {
+    const request = automationJobRequestSchema.parse({
+      jobType: "EXCHANGE_MAILBOX_ENABLE",
+      parameters: { userPrincipalName: "taylor@example.test" },
+    });
+    const submission = await submitAutomationJob(admin, request, randomUUID());
+    if (submission.kind !== "created") throw new Error("Expected a new job.");
+
+    await getPool().query(
+      "UPDATE automation_job_steps SET status = 'COMPLETED', outcome = $2 WHERE job_id = $1 AND step_key = 'exchange-mailbox'",
+      [submission.job.id, { summary: "SIMULATION ONLY: Mailbox enabled successfully." }],
+    );
+
+    await expect(getAutomationJobStatus(admin, submission.job.id)).resolves.toMatchObject({
+      operationResults: [
+        {
+          stepKey: "exchange-mailbox",
+          status: "COMPLETED",
+          attemptCount: 0,
+          outcome: { summary: "SIMULATION ONLY: Mailbox enabled successfully." },
+        },
+      ],
+    });
+    await expect(getAutomationJobStatus(technician, submission.job.id)).resolves.toBeNull();
+  });
+
   it("pins WindowsLab execution at submission and never relabels existing simulation requests", async () => {
     vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
     try {

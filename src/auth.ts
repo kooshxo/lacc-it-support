@@ -3,6 +3,7 @@ import Google from "next-auth/providers/google";
 import MicrosoftEntraID from "next-auth/providers/microsoft-entra-id";
 import { getApplicationUserByGoogleSubject, getApplicationUserByEntraIdentity } from "@/lib/application-users";
 import { hasValidProviderIdentity } from "@/lib/auth-policy";
+import { entraProviderOptions } from "@/lib/entra-provider-options";
 import Credentials from "next-auth/providers/credentials";
 import { scrypt as scryptCallback, timingSafeEqual } from "node:crypto";
 import { consumeSharedLoginAttempt, clearSharedLoginAttempts } from "@/lib/sql/auth-rate-limit";
@@ -68,11 +69,13 @@ const identityProviders =
     ? [Google]
     : authProvider === "microsoft-entra-id"
       ? [
-          MicrosoftEntraID({
-            clientId: process.env.AUTH_MICROSOFT_ENTRA_ID_ID ?? "",
-            clientSecret: process.env.AUTH_MICROSOFT_ENTRA_ID_SECRET ?? "",
-            issuer: `https://login.microsoftonline.com/${entraTenantId}/v2.0`,
-          }),
+          MicrosoftEntraID(
+            entraProviderOptions(
+              entraTenantId,
+              process.env.AUTH_MICROSOFT_ENTRA_ID_ID ?? "",
+              process.env.AUTH_MICROSOFT_ENTRA_ID_SECRET ?? "",
+            ),
+          ),
         ]
       : [];
 

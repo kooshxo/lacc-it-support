@@ -1,16 +1,47 @@
 import { expect, test } from "@playwright/test";
 
+const pendingApproval = {
+  id: "00000000-0000-4000-8000-000000000123",
+  jobType: "EMPLOYEE_ONBOARDING",
+  status: "PENDING_APPROVAL",
+  attemptCount: 0,
+  createdAt: "2026-12-05T15:00:00.000Z",
+  executionMode: "SIMULATION_ONLY",
+  operationResults: [],
+  requesterId: "00000000-0000-4000-8000-000000000456",
+  requesterEmail: "requester@example.invalid",
+  requesterDisplayName: "Synthetic Requester",
+  payload: {
+    employee: {
+      givenName: "Casey",
+      surname: "Preview",
+      displayName: "Casey Preview",
+      samAccountName: "cpreview",
+      userPrincipalName: "cpreview@example.invalid",
+      email: "cpreview@example.invalid",
+      department: "Programs",
+      title: "Coordinator",
+    },
+    createAdAccount: true,
+    createMailbox: true,
+    createCardholder: false,
+    printBadge: false,
+    securityGroups: ["Programs Staff"],
+    permissions: ["Shared mailbox: programs@example.invalid"],
+  },
+};
+
 test("local roles preserve ticketing and authorize operations independently in Simulation", async ({ browser }) => {
   const technician = await browser.newPage();
   const admin = await browser.newPage();
   const superAdmin = await browser.newPage();
   await technician.goto("http://localhost:3111/automation");
-  await expect(technician.getByRole("heading", { name: "Automation", exact: true })).toBeVisible();
+  await expect(technician.getByRole("heading", { name: "Provisioning and approvals", exact: true })).toBeVisible();
   await expect(technician.getByRole("button", { name: "Submit request" })).toBeVisible();
-  await expect(technician.getByLabel("Operation").locator("option")).toHaveText([
+  await expect(technician.getByLabel("Request type").locator("option")).toHaveText([
     "Employee onboarding",
-    "Cardholder",
-    "Badge print",
+    "Create ID Flow cardholder",
+    "Print badge",
   ]);
   const denied = await technician.request.post("http://localhost:3111/api/automation/jobs", {
     headers: { Origin: "http://localhost:3111", "Idempotency-Key": "forbidden-technician" },
@@ -52,9 +83,8 @@ test("local roles preserve ticketing and authorize operations independently in S
   );
   await admin.getByRole("button", { name: "Submit request" }).click();
   expect((await replay).status()).toBe(200);
-  await expect(admin.getByRole("status")).toContainText("QUEUED");
-  const status = await admin.getByRole("status").innerText();
-  const jobId = status.match(/[0-9a-f-]{36}/i)?.[0];
+  await expect(admin.getByText("Queued for worker", { exact: true })).toBeVisible();
+  const jobId = await admin.getByLabel("Request ID").inputValue();
   expect(jobId).toBeTruthy();
   const selfDecision = await admin.request.post(`http://localhost:3112/api/automation/jobs/${jobId}/decision`, {
     headers: { Origin: "http://localhost:3112" },
@@ -62,7 +92,9 @@ test("local roles preserve ticketing and authorize operations independently in S
   });
   expect(selfDecision.status()).toBe(403);
   await superAdmin.goto("http://localhost:3113/automation");
-  await expect(superAdmin.getByText("Provisioning approvals", { exact: true })).toBeVisible();
+  await expect(superAdmin.getByRole("heading", { name: "Approval requests", exact: true })).toBeVisible();
+  await expect(superAdmin.getByRole("heading", { name: "Authorized application users", exact: true })).toBeVisible();
+  await expect(superAdmin.getByRole("heading", { name: "Audit log", exact: true })).toBeVisible();
   await expect(superAdmin.locator("article").filter({ hasText: "synthetic.test@example.invalid" })).toHaveCount(0);
   await expect
     .poll(
@@ -94,7 +126,7 @@ test("existing New Hire Setup reuses employee details and shows simulated operat
   await admin.getByLabel("Department").fill("Programs");
   await admin.getByLabel("Job title").fill("Coordinator");
   await admin.getByRole("button", { name: "Submit request" }).click();
-  await expect(admin.getByRole("status")).toContainText("QUEUED");
+  await expect(admin.getByText("Queued for worker", { exact: true })).toBeVisible();
   await expect
     .poll(
       async () => {
@@ -102,21 +134,23 @@ test("existing New Hire Setup reuses employee details and shows simulated operat
         return await admin
           .locator("article")
           .filter({ hasText: "Synthetic Hire" })
-          .getByRole("heading", { name: /Provisioning: COMPLETED/ })
+          .getByRole("heading", { name: "Provisioning progress: Completed" })
           .count();
       },
       { timeout: 60_000 },
     )
     .toBe(1);
-  await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText("ad-account: COMPLETED");
   await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText(
-    "exchange-mailbox: COMPLETED",
+    "Active Directory account: Completed",
   );
   await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText(
-    "idflow-cardholder: COMPLETED",
+    "Exchange mailbox: Completed",
   );
   await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText(
-    "idflow-badge-print: COMPLETED",
+    "ID Flow cardholder: Completed",
+  );
+  await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText(
+    "Badge printing: Completed",
   );
   await expect(admin.locator("article").filter({ hasText: "Synthetic Hire" })).toContainText("SIMULATION ONLY");
   await Promise.all([admin.close(), superAdmin.close()]);
@@ -130,10 +164,42 @@ test("a Super Admin directly queues their own non-destructive request", async ({
   await superAdmin.getByLabel("Account name", { exact: true }).fill("self-approval-check");
   await superAdmin.getByLabel("User principal name", { exact: true }).fill("self-approval-check@example.invalid");
   await superAdmin.getByRole("button", { name: "Submit request", exact: true }).click();
-  await expect(superAdmin.getByRole("status")).toContainText("QUEUED");
+  await expect(superAdmin.getByText("Queued for worker", { exact: true })).toBeVisible();
   await superAdmin.reload();
 
   const ownRequest = superAdmin.locator("article").filter({ hasText: "self-approval-check@example.invalid" });
   await expect(ownRequest).toHaveCount(0);
   await superAdmin.close();
+});
+
+test("approval details are readable on desktop and mobile without raw JSON as the default", async ({ browser }) => {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  await page.route("http://localhost:3113/api/automation/jobs", async (route) => {
+    if (route.request().method() === "GET") await route.fulfill({ json: [pendingApproval] });
+    else await route.continue();
+  });
+  await page.goto("http://localhost:3113/automation");
+  const approval = page.locator("article").filter({ hasText: "Casey Preview" });
+  await expect(approval.getByRole("heading", { name: "Employee onboarding" })).toBeVisible();
+  await expect(approval.getByText("Waiting for approval")).toBeVisible();
+  await expect(approval.getByText("Programs Staff", { exact: true })).toBeVisible();
+  await expect(approval.getByText("Shared mailbox: programs@example.invalid", { exact: true })).toBeVisible();
+  await expect(approval.getByText("Create Active Directory account", { exact: true })).toBeVisible();
+  await expect(approval.getByText("Enable Exchange mailbox", { exact: true })).toBeVisible();
+  await expect(approval.getByRole("button", { name: "Approve request" })).toBeEnabled();
+  await expect(approval.getByRole("button", { name: "Reject request" })).toBeEnabled();
+  await expect(approval.locator("details").first()).not.toHaveAttribute("open", "");
+  await expect(approval.locator("pre")).toBeHidden();
+
+  for (const width of [390, 375]) {
+    await page.setViewportSize({ width, height: 844 });
+    await expect(approval.getByRole("button", { name: "Approve request" })).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    await page.getByRole("button", { name: "Open navigation" }).click();
+    await expect(
+      page.getByRole("navigation", { name: "Mobile navigation" }).getByText("Provisioning & approvals"),
+    ).toBeVisible();
+    await page.getByRole("button", { name: "Close navigation", exact: true }).click();
+  }
+  await page.close();
 });

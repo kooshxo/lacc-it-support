@@ -2,6 +2,7 @@ import { requireAgent } from "@/lib/authz";
 import { listOnboardingRequests } from "@/lib/sql/it-operations";
 import { changeOnboardingStatus } from "./actions";
 import Link from "next/link";
+import { formatAutomationStatus, formatStepName } from "@/lib/automation-presentation";
 
 export default async function OnboardingPage({
   searchParams,
@@ -49,11 +50,13 @@ export default async function OnboardingPage({
           <p>Main contact / Contacto principal: {row.main_contact_email}</p>
           {row.automation_job_id ? (
             <section aria-label="Provisioning progress">
-              <h3 className="font-semibold">Provisioning: {row.provisioning_status}</h3>
+              <h3 className="font-semibold">
+                Provisioning progress: {formatAutomationStatus(row.provisioning_status ?? "PENDING")}
+              </h3>
               <ul>
                 {row.provisioning_steps.map((step) => (
                   <li key={step.step_key}>
-                    {step.step_key}: {step.status}
+                    {formatStepName(step.step_key)}: {formatAutomationStatus(step.status)}
                     {step.outcome?.summary ? ` — ${step.outcome.summary}` : ""}
                   </li>
                 ))}

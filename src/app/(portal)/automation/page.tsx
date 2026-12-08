@@ -22,33 +22,76 @@ export default async function AutomationPage({
     : null;
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-3xl font-semibold">Automation</h1>
-        <p className="mt-2 text-muted-foreground">
-          Requests run according to your role. Employee onboarding combines only the operations you select.
+      <header className="space-y-2">
+        <p className="text-sm font-medium text-primary">IT operations</p>
+        <h1 className="text-3xl font-semibold tracking-tight">Provisioning and approvals</h1>
+        <p className="max-w-3xl text-sm leading-6 text-muted-foreground">
+          Submit employee setup and service requests, track their progress, and review access and decisions when your
+          role permits.
         </p>
+      </header>
+      <div className="rounded-lg border bg-card p-3 text-sm" role="status">
+        {process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab" ? (
+          <>
+            <span className="font-semibold">Windows lab:</span> approved requests may affect connected systems.
+          </>
+        ) : (
+          <>
+            <span className="font-semibold">Simulation only:</span> requests do not make changes to connected systems.
+          </>
+        )}
       </div>
+      <nav aria-label="Provisioning workspace sections" className="flex flex-wrap gap-2 rounded-xl border bg-card p-3">
+        {canSubmitProvisioningJobs(employee) && <WorkspaceLink href="#new-request">New employee setup</WorkspaceLink>}
+        <WorkspaceLink href="#request-status">Track a request</WorkspaceLink>
+        {employee.role === "SUPER_ADMIN" && (
+          <>
+            <WorkspaceLink href="#approval-requests">Approval requests</WorkspaceLink>
+            <WorkspaceLink href="#authorized-users">Authorized users</WorkspaceLink>
+            <WorkspaceLink href="#audit-logs">Audit log</WorkspaceLink>
+          </>
+        )}
+      </nav>
       {process.env.LOCAL_FIXTURE_ROLE && !process.env.VERCEL_ENV && process.env.NODE_ENV !== "production" && (
         <p className="rounded-md border p-3 text-sm">
-          SIMULATION ONLY — local synthetic data. No directory, mailbox, cardholder or printer changes occur.
+          Local synthetic data is enabled. No directory, Exchange, ID Flow, or printer changes occur.
         </p>
       )}
-      <AutomationRequest
-        windowsLab={process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab"}
-        maySubmit={canSubmitProvisioningJobs(employee)}
-        role={employee.role}
-        sourceRequest={
-          source && reusedEmployee
-            ? {
-                id: source.id,
-                givenName: reusedEmployee.givenName,
-                surname: reusedEmployee.surname,
-                email: reusedEmployee.email,
-              }
-            : undefined
-        }
-      />
-      {employee.role === "SUPER_ADMIN" && <AutomationConsole currentUserId={employee.applicationUserId} />}
+      <section id="employee-requests" className="scroll-mt-24">
+        <h2 className="sr-only">Employee onboarding and service requests</h2>
+        <AutomationRequest
+          windowsLab={process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab"}
+          maySubmit={canSubmitProvisioningJobs(employee)}
+          role={employee.role}
+          sourceRequest={
+            source && reusedEmployee
+              ? {
+                  id: source.id,
+                  givenName: reusedEmployee.givenName,
+                  surname: reusedEmployee.surname,
+                  email: reusedEmployee.email,
+                }
+              : undefined
+          }
+        />
+      </section>
+      {employee.role === "SUPER_ADMIN" && (
+        <AutomationConsole
+          currentUserId={employee.applicationUserId}
+          identityProvider={process.env.AUTH_PROVIDER === "microsoft-entra-id" ? "microsoft-entra-id" : "google"}
+        />
+      )}
     </div>
+  );
+}
+
+function WorkspaceLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <a
+      className="inline-flex min-h-10 items-center rounded-lg border px-3 py-2 text-sm font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      href={href}
+    >
+      {children}
+    </a>
   );
 }

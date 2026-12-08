@@ -52,6 +52,7 @@ describe("automation API request boundaries", () => {
         attemptCount: 0,
         createdAt: new Date().toISOString(),
         executionMode: "SIMULATION_ONLY",
+        operationResults: [],
       },
     });
     vi.mocked(decideAutomationJob).mockResolvedValue({
@@ -63,6 +64,7 @@ describe("automation API request boundaries", () => {
         attemptCount: 0,
         createdAt: new Date().toISOString(),
         executionMode: "SIMULATION_ONLY",
+        operationResults: [],
       },
     });
     vi.mocked(authenticateAutomationWorker).mockResolvedValue({
