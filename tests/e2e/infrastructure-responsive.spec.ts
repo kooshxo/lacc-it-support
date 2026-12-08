@@ -17,6 +17,25 @@ test("infrastructure handbook is available to Admins and denied to Technicians",
   const superAdmin = await browser.newPage();
   await superAdmin.goto("http://127.0.0.1:3113/infrastructure");
   await expect(superAdmin.getByText(/Synthetic Preview documentation/)).toBeVisible();
+  await expect(superAdmin.getByRole("heading", { name: "Shared IT administration toolkit" })).toBeVisible();
+  await expect(superAdmin.locator("#shared-toolkit")).toBeVisible();
+  await expect(superAdmin.getByText("No verified Preview release is configured.")).toBeVisible();
+
+  const regularAdmin = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  await regularAdmin.goto(adminUrl);
+  await expect(regularAdmin.getByRole("heading", { name: "Shared IT administration toolkit" })).toHaveCount(0);
+  await regularAdmin.close();
+
+  for (const width of [320, 375, 768, 1280]) {
+    await superAdmin.setViewportSize({ width, height: 844 });
+    const layout = await superAdmin.evaluate(() => ({
+      viewport: document.documentElement.clientWidth,
+      scrollWidth: document.documentElement.scrollWidth,
+      toolkitWidth: document.querySelector("#shared-toolkit")?.getBoundingClientRect().width ?? 0,
+    }));
+    expect(layout.scrollWidth, `toolkit page overflows at ${width}px`).toBeLessThanOrEqual(layout.viewport);
+    expect(layout.toolkitWidth, `toolkit is hidden at ${width}px`).toBeGreaterThan(0);
+  }
 
   for (const url of [technicianUrl, "http://127.0.0.1:3114/infrastructure"]) {
     const staff = await browser.newPage();

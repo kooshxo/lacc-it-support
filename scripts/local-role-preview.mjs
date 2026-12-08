@@ -232,7 +232,7 @@ try {
   const fixtureRoles = approvalUiOnly ? [[2, "SUPER_ADMIN"]] : roles.map((role, index) => [index, role]);
   for (const [index, role] of fixtureRoles) {
     const port = approvalUiOnly ? 3113 : 3111 + index;
-    start("pnpm", ["exec", "next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(port)], {
+    start(path.join(root, "node_modules", ".bin", "next"), ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(port)], {
       NODE_ENV: "development",
       AUTH_BYPASS: "true",
       LOCAL_FIXTURE_ROLE: role,
@@ -249,7 +249,7 @@ try {
     await ready(port);
   }
   if (!approvalUiOnly)
-    start("pnpm", ["exec", "next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3114"], {
+    start(path.join(root, "node_modules", ".bin", "next"), ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3114"], {
       NODE_ENV: "development",
       AUTH_BYPASS: "true",
       DEMO_USER_EMAIL: "employee@thelatincenter.org",
@@ -262,7 +262,7 @@ try {
     });
   if (!approvalUiOnly) await ready(3114, "/dashboard");
   if (!approvalUiOnly)
-    start("pnpm", ["exec", "next", "dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3115"], {
+    start(path.join(root, "node_modules", ".bin", "next"), ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3115"], {
       NODE_ENV: "development",
       AUTH_BYPASS: "false",
       AUTH_SECRET: randomUUID() + randomUUID(),

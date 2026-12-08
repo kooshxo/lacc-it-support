@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AlertTriangle, BookOpenText, ChevronRight, FileSearch, Info, ShieldAlert } from "lucide-react";
 import { requireAdmin } from "@/lib/authz";
+import { InfrastructureToolkit } from "@/components/infrastructure-toolkit";
 import {
   getInfrastructureDocumentSet,
   searchInfrastructureSections,
@@ -14,7 +15,7 @@ export const revalidate = 0;
 type SearchParams = Promise<{ q?: string | string[]; section?: string | string[] }>;
 
 export default async function InfrastructurePage({ searchParams }: { searchParams: SearchParams }) {
-  await requireAdmin();
+  const employee = await requireAdmin();
   const params = await searchParams;
   const query = single(params.q).trim().slice(0, 120);
   const requestedSection = single(params.section);
@@ -138,6 +139,7 @@ export default async function InfrastructurePage({ searchParams }: { searchParam
           </main>
         </div>
       )}
+      {employee.role === "SUPER_ADMIN" && <InfrastructureToolkit />}
     </div>
   );
 }
