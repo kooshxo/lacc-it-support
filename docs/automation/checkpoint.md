@@ -2,12 +2,18 @@
 
 Updated 2026-12-08. This is the current cross-repository checkpoint. Older dated recovery and worker package notes remain historical and are superseded where they conflict with this page.
 
+## Latest stopping point — supersedes earlier December 8 release notes
+
+- Operator confirmed worker `5e496a47ea5c1b3268cee0b9b30f3ffa6d75389d` installed, healthy, with recent broker contact and Simulation active. The new release supports the planned AD/ID Flow-only WindowsLab with `Exchange.Adapter=Fake`; no Exchange credentials are required. The local synthetic Access database is staged with inherited worker Modify permission. Brokered AD and ID Flow acceptance and fresh rollback backup are pending separate authorization.
+- Toolkit release 1.0.0 is published privately; authenticated Preview download and real workstation installation remain unverified. The separate reconciled toolkit Preview was reported READY at `a104ac12dc4ca626def112eb2bfb59c178204684`; see [Production reconciliation](../production-reconciliation.md) and [toolkit distribution](../shared-it-toolkit.md). Do not repoint the existing automation broker or activate WindowsLab for toolkit acceptance.
+- No Production toolkit release, real handbook import, or ownership transfer is confirmed. All remain independent approval gates.
+
 ## Current branch and lab status — 2026-12-08
 
 - The ID Flow approval gate is consolidated onto the existing `feature/automation-integration` Preview branch. Its branch-scoped broker, authentication, and app-database settings are unchanged. No Vercel environment variable or Production setting was changed.
 - The branch-scoped Vercel Preview environment remains `AUTOMATION_EXECUTION_MODE=Simulation`. `AUTOMATION_IDFLOW_ENABLED` is absent, so submission and claim gates remain closed. Existing Entra and app-database settings remain configured for this branch; their secret values were not read.
 - The matching Neon Preview database branch `feature-automation-integration` has migrations through `0007_windowslab_ad_requires_approval.sql`. Migrations `0006` and `0007` were applied there; constraints require approval for WindowsLab AD and ID Flow cardholder jobs and exclude badge printing. No Production database was changed.
-- The user confirms worker release `d11da16` is deployed on LACC04, with health and Preview broker contact passing and Simulation still enabled. The worker was not changed, rebuilt, or redeployed for this portal update.
+- The user confirms worker release `5e496a4` is deployed on LACC04, with health and Preview broker contact passing and Simulation still enabled. This supersedes the earlier `d11da16` deployment.
 - The user confirms the synthetic Access Jet fixture passed on LACC04 under 32-bit PowerShell. This is host-level fixture evidence only; it does not verify brokered worker acceptance or any production database.
 - The Preview portal code limits WindowsLab submissions and claims to standalone AD and standalone ID Flow cardholder jobs. Both require a different active Super Admin's approval. Exchange, badge printing, and combined onboarding are denied in that mode; Simulation behavior is unchanged. Separate authorization is still required before any mode switch.
 - Local portal checks passed: Prettier, ESLint, TypeScript, 153 unit tests, 44 focused automation integration tests, and a Webpack production build.
@@ -17,7 +23,7 @@ Updated 2026-12-08. This is the current cross-repository checkpoint. Older dated
 
 - Preview automation branch: `feature/automation-integration`. The UI redesign and approval presentation were deployed before this checkpoint. The earlier authenticated account-selection prompt and populated synthetic approval-card tests passed.
 - The user independently verified a hosted composite onboarding job through Neon: a distinct approver, one attempt, four successful Simulation operations, and nine audit events. Treat that hosted Simulation workflow as complete; do not rerun it without a reason.
-- The user confirms worker release `d11da16` is deployed on LACC04, with health and Preview broker contact passing and Simulation still enabled. No live AD, Exchange, ID Flow, Feenics, or CA4K operation has been authorized or performed.
+- The user confirms worker release `5e496a4` is deployed on LACC04, with health and Preview broker contact passing and Simulation still enabled. No live AD, Exchange, ID Flow, Feenics, or CA4K operation has been authorized or performed.
 - Worker host access reported for the next administrator-run discovery: direct workstation-to-LACC04 WinRM is unavailable; the approved path uses LACCDC03. The current SCP command/aliases must be confirmed by the administrator before a transfer command is automated.
 - Current UI baseline at the start of the final usability phase: Preview commit `fb53ff3b`. The local fixture is synthetic and uses `example.invalid`; its `AUTOMATION_UPN_SUFFIX` must never be copied to Preview or Production.
 
@@ -33,9 +39,9 @@ Updated 2026-12-08. This is the current cross-repository checkpoint. Older dated
 
 1. The approved Automation-Lab OU and existing `LACCAutomation$` gMSA scope are confirmed. Keep group assignment empty. Password delivery/activation remains unresolved, so accounts must stay disabled.
 2. Exchange 2016, existing Kerberos connectivity, the scoped `LACCExchangeSvc` account, and mounted mailbox database are confirmed. Keep live Exchange execution blocked pending the supported-server decision; do not migrate or upgrade under this task.
-3. The synthetic local Jet fixture passed on LACC04. Follow the controlled, independently approved WindowsLab acceptance and rollback steps in [windows-lab.md](windows-lab.md). The deployed worker requires its Exchange adapter to be configured for WindowsLab startup, even though the Preview portal blocks Exchange submission and claim; confirm that adapter configuration is within the separate authorization before proceeding. Keep execution in Simulation until that authorization. Photo import and badge printing remain deferred.
+3. The synthetic local Jet fixture passed on LACC04. Follow the controlled, independently approved WindowsLab acceptance and rollback steps in [windows-lab.md](windows-lab.md). The deployed worker supports WindowsLab with Exchange disabled (`Fake`); keep it disabled and do not configure Exchange credentials. Confirm the separately authorized lab scope before proceeding. Keep execution in Simulation until that authorization. Photo import and badge printing remain deferred.
 4. Confirm whether Feenics and/or NAPCO CA4K are actually deployed, licensed, and required. Choose one authoritative source for cardholder/access state and avoid duplicate record creation.
-5. Worker release `d11da16` is deployed on LACC04 per the user, with health and broker contact passing in Simulation. Do not rebuild or redeploy it for this portal change.
+5. Worker release `5e496a4` is deployed on LACC04 per the user, with health and broker contact passing in Simulation. Do not rebuild or redeploy it for this portal change.
 
 ## Password requirement
 
