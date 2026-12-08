@@ -11,7 +11,7 @@
 - Job submission records the requester, idempotency key, payload hash, pending approval, and audit event in one transaction. Status reads reveal no payload and enforce requester/Super Admin access.
 - Pending job parameters, approval decisions, user-role changes, and audit history are restricted to Super Admins. Decisions lock the job and approval rows in one transaction; database triggers bind the decision to the immutable payload hash and append the decision audit event.
 - Cookie-authenticated automation mutations require an exact same-origin `Origin`, JSON content type, and streamed body-size limit (32 KiB for job submission; 2 KiB for decisions and role changes). Role updates cannot demote the caller or leave zero active Super Admins.
-- Worker credentials are bearer tokens whose SHA-256 digests are stored in PostgreSQL. A worker can claim only the intersection of its database allowlist and its requested capabilities; each completion must present the active worker's lease token. The .NET worker requests only the Exchange mailbox capability.
+- Worker credentials are bearer tokens whose SHA-256 digests are stored in PostgreSQL. A worker can claim only the intersection of its database allowlist and its requested capabilities; each completion must present the active worker's lease token. The Windows worker uses separately approved capabilities for the requested AD, Exchange, and onboarding Simulation operations.
 - Known worker failures are retried at most three times. Expired leases and worker-reported uncertainty become `MANUAL_RECONCILIATION` instead of an automatic repeat that could duplicate an external side effect.
 - The .NET host refuses to start outside Development/Testing because only `FakeExchangeGateway` is registered. This prevents simulated success from being reported as real mailbox provisioning.
 - Server actions and route handlers must perform their own server-side authentication, authorization, and input validation; hiding UI controls is not an authorization boundary.
@@ -19,8 +19,8 @@
 
 ## Current limitations
 
-- Individual OAuth is disabled when `AUTH_PROVIDER` is unset; shared Credentials sign-in remains available for legacy ticketing only. Entra and Google provider configuration and role assignments are not verified in hosted environments.
-- The worker broker and .NET outbound polling client are implemented locally, but no hosted database, worker token, network path, or production deployment is configured. The .NET host refuses production operation while only the fake gateway is registered.
+- Individual OAuth is disabled when `AUTH_PROVIDER` is unset; shared Credentials sign-in remains available for legacy ticketing only. Entra sign-in and role-bound identities have been exercised in isolated Preview. Production provider configuration and role assignments remain unverified.
+- The .NET worker runs on LACC04 and connects to the Preview broker per the current [project checkpoint](checkpoint.md). Production worker credentials, network path, database, and deployment remain unconfigured. Live connectors remain gated.
 - Ticket data still lives in the existing spreadsheet repositories. Their cross-instance concurrency and operational recovery limits remain.
 - No bulk application-user import has been run. The Super Admin interface can add users only for the currently selected provider using a stable provider identifier.
 - No production connector, identity, service account, database migration, deployment, or infrastructure change has been activated.

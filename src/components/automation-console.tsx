@@ -302,6 +302,7 @@ export function AutomationConsole({
                         <Input
                           maxLength={500}
                           value={decisionNotes[job.id] ?? ""}
+                          placeholder="Optional reason for this decision"
                           onChange={(event) =>
                             setDecisionNotes((current) => ({ ...current, [job.id]: event.target.value }))
                           }
@@ -353,6 +354,7 @@ export function AutomationConsole({
                   required
                   maxLength={identityProvider === "google" ? 512 : 36}
                   value={newUser.stableId}
+                  placeholder={identityProvider === "google" ? "Verified Google subject" : "Verified Entra object ID"}
                   onChange={(event) => setNewUser((current) => ({ ...current, stableId: event.target.value }))}
                 />
               </label>
@@ -362,6 +364,7 @@ export function AutomationConsole({
                   required
                   maxLength={200}
                   value={newUser.displayName}
+                  placeholder="Staff member name"
                   onChange={(event) => setNewUser((current) => ({ ...current, displayName: event.target.value }))}
                 />
               </label>
@@ -372,6 +375,7 @@ export function AutomationConsole({
                   required
                   maxLength={254}
                   value={newUser.email}
+                  placeholder="name@thelatincenter.org"
                   onChange={(event) => setNewUser((current) => ({ ...current, email: event.target.value }))}
                 />
               </label>
@@ -380,6 +384,7 @@ export function AutomationConsole({
                 <Input
                   maxLength={256}
                   value={newUser.legacyEmployeeUid}
+                  placeholder="Existing ticket user ID"
                   onChange={(event) => setNewUser((current) => ({ ...current, legacyEmployeeUid: event.target.value }))}
                 />
               </label>

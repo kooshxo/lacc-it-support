@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { canExecuteOperation } from "@/lib/domain/automation-authorization";
+import { suggestAutomationAccountIdentifiers } from "@/lib/automation-account-identifiers";
 import {
   formatAutomationResult,
   formatAutomationStatus,
@@ -45,11 +46,13 @@ export function AutomationRequest({
   maySubmit,
   role,
   windowsLab = false,
+  upnSuffix = "",
   sourceRequest,
 }: {
   maySubmit: boolean;
   role: Employee["role"];
   windowsLab?: boolean;
+  upnSuffix?: string;
   sourceRequest?: { id: string; givenName: string; surname: string; email: string };
 }) {
   const pendingSubmission = useRef<{ body: string; key: string } | null>(null);
@@ -60,6 +63,11 @@ export function AutomationRequest({
   const [busy, setBusy] = useState(false);
   const [createCardholder, setCreateCardholder] = useState(!windowsLab);
   const [printBadge, setPrintBadge] = useState(!windowsLab);
+  const [givenName, setGivenName] = useState(sourceRequest?.givenName ?? "");
+  const [surname, setSurname] = useState(sourceRequest?.surname ?? "");
+  const [identifiers, setIdentifiers] = useState(() =>
+    suggestAutomationAccountIdentifiers(sourceRequest?.givenName ?? "", sourceRequest?.surname ?? "", upnSuffix),
+  );
   const employeeFields = operation === "EMPLOYEE_ONBOARDING" || operation === "AD_ACCOUNT_CREATE";
   const canCreateDirectoryAccount = canExecuteOperation(role, "AD_ACCOUNT_CREATE");
   const canCreateMailbox = canExecuteOperation(role, "EXCHANGE_MAILBOX_ENABLE");
@@ -87,7 +95,7 @@ export function AutomationRequest({
       displayName: `${text("givenName")} ${text("surname")}`,
       samAccountName: text("accountName"),
       userPrincipalName: text("upn"),
-      email: text("upn"),
+      email: text("email"),
       department: text("department"),
       title: text("title"),
     };
@@ -167,9 +175,11 @@ export function AutomationRequest({
                 : "No directory, Exchange, ID Flow, or printer changes will occur."}
             </p>
             <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
-              <label className="grid gap-2 text-sm sm:col-span-2">
-                Request type
+              <div className="grid gap-2 text-sm sm:col-span-2">
+                <label htmlFor="automation-request-type">Request type</label>
                 <select
+                  id="automation-request-type"
+                  aria-describedby="automation-request-type-hint"
                   className="min-h-11 rounded-md border bg-background px-3"
                   value={operation}
                   onChange={(event) => setOperation(event.target.value)}
@@ -186,24 +196,62 @@ export function AutomationRequest({
                       </option>
                     ))}
                 </select>
-              </label>
+                <span id="automation-request-type-hint" className="text-xs text-muted-foreground">
+                  Choose employee setup or a single service request. The requested operations appear below.
+                </span>
+              </div>
               {employeeFields && (
                 <>
                   <Field
                     label="Given name"
                     name="givenName"
                     maxLength={100}
-                    defaultValue={sourceRequest?.givenName}
+                    placeholder="Jonathan"
+                    hint="Enter the employee’s first name."
+                    value={givenName}
+                    onChange={(event) => {
+                      const nextGivenName = event.target.value;
+                      setGivenName(nextGivenName);
+                      setIdentifiers(suggestAutomationAccountIdentifiers(nextGivenName, surname, upnSuffix));
+                    }}
                     readOnly={Boolean(sourceRequest)}
                   />
                   <Field
                     label="Surname"
                     name="surname"
                     maxLength={100}
-                    defaultValue={sourceRequest?.surname}
+                    placeholder="Moratin de la Cruz"
+                    hint="Enter the full surname. The first surname is used to suggest account identifiers."
+                    value={surname}
+                    onChange={(event) => {
+                      const nextSurname = event.target.value;
+                      setSurname(nextSurname);
+                      setIdentifiers(suggestAutomationAccountIdentifiers(givenName, nextSurname, upnSuffix));
+                    }}
                     readOnly={Boolean(sourceRequest)}
                   />
-                  <Field label="Account name" name="accountName" maxLength={20} pattern="[a-zA-Z0-9.-]+" />
+                  <Field
+                    label="Suggested username"
+                    name="accountName"
+                    maxLength={20}
+                    pattern="[a-zA-Z0-9.-]+"
+                    value={identifiers.samAccountName}
+                    placeholder="moratinj"
+                    hint="Suggested from the first surname and first initial. If AD reports a conflict, confirm an alternative with IT and submit a new request."
+                    onChange={(event) =>
+                      setIdentifiers((current) => ({ ...current, samAccountName: event.target.value }))
+                    }
+                  />
+                  <Field
+                    label="LACC work email"
+                    name="email"
+                    type="email"
+                    maxLength={254}
+                    value={sourceRequest?.email ?? identifiers.email}
+                    placeholder="jmoratin@thelatincenter.org"
+                    hint="Suggested from the first initial and first surname."
+                    readOnly
+                  />
                 </>
               )}
               {(employeeFields || operation === "EXCHANGE_MAILBOX_ENABLE") && (
@@ -212,21 +260,60 @@ export function AutomationRequest({
                   name="upn"
                   type="email"
                   maxLength={256}
-                  defaultValue={sourceRequest?.email}
+                  value={sourceRequest?.email ?? identifiers.userPrincipalName}
+                  placeholder={upnSuffix ? "jmoratin@approved-domain" : "Waiting for the approved directory suffix"}
+                  hint={
+                    sourceRequest
+                      ? "Reusing the email address from the existing onboarding request."
+                      : upnSuffix
+                        ? "Generated using the approved directory suffix."
+                        : "The directory suffix must be confirmed by an administrator. Enter the approved UPN; do not guess."
+                  }
+                  onChange={(event) =>
+                    setIdentifiers((current) => ({ ...current, userPrincipalName: event.target.value }))
+                  }
                   readOnly={Boolean(sourceRequest)}
                 />
               )}
               {operation === "IDFLOW_CARDHOLDER_CREATE" && (
-                <Field label="Employee name" name="staffName" maxLength={255} />
+                <Field
+                  label="Employee name"
+                  name="staffName"
+                  maxLength={255}
+                  placeholder="Jonathan Moratin de la Cruz"
+                  hint="Enter the employee’s full name as it should appear on the badge."
+                />
               )}
               {(employeeFields || operation === "IDFLOW_CARDHOLDER_CREATE") && (
                 <>
-                  <Field label="Department" name="department" required={false} maxLength={255} />
-                  <Field label="Job title" name="title" required={false} maxLength={255} />
+                  <Field
+                    label="Department"
+                    name="department"
+                    required={false}
+                    maxLength={255}
+                    placeholder="Human Resources"
+                    hint="Use the department name supplied by HR."
+                  />
+                  <Field
+                    label="Job title"
+                    name="title"
+                    required={false}
+                    maxLength={255}
+                    placeholder="Administrative Assistant"
+                    hint="Use the job title supplied by HR."
+                  />
                 </>
               )}
               {operation === "IDFLOW_BADGE_PRINT" && (
-                <Field label="Cardholder ID" name="cardholderId" type="number" min={1} max={2147483647} />
+                <Field
+                  label="Cardholder ID"
+                  name="cardholderId"
+                  type="number"
+                  min={1}
+                  max={2147483647}
+                  placeholder="Assigned after cardholder creation"
+                  hint="Use the ID assigned by the badge system. It is not an employee ID."
+                />
               )}
               {windowsLab && (
                 <p className="text-sm text-amber-900 sm:col-span-2">
@@ -302,6 +389,7 @@ export function AutomationRequest({
                 maxLength={36}
                 pattern="[0-9a-fA-F-]{36}"
                 autoComplete="off"
+                placeholder="Request ID from the confirmation above"
               />
             </label>
             <Button disabled={busy} type="submit">
@@ -383,11 +471,18 @@ export function AutomationRequest({
   );
 }
 
-function Field({ label, ...props }: { label: string } & React.ComponentProps<typeof Input>) {
+function Field({ label, hint, ...props }: { label: string; hint?: string } & React.ComponentProps<typeof Input>) {
+  const id = props.id ?? props.name;
+  const hintId = hint && id ? `${id}-hint` : undefined;
   return (
-    <label className="grid gap-2 text-sm">
-      {label}
-      <Input required {...props} />
-    </label>
+    <div className="grid gap-2 text-sm">
+      <label htmlFor={id}>{label}</label>
+      <Input id={id} aria-describedby={hintId} required {...props} />
+      {hint && (
+        <span id={hintId} className="text-xs leading-5 text-muted-foreground">
+          {hint}
+        </span>
+      )}
+    </div>
   );
 }

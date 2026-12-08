@@ -239,6 +239,7 @@ try {
       AUTH_SECRET: randomUUID() + randomUUID(),
       DATA_BACKEND: "sql",
       TICKET_BACKEND: "fixture",
+      AUTOMATION_UPN_SUFFIX: "example.invalid",
       DATABASE_URL: databaseUrl,
       APP_DATABASE_URL: databaseUrl,
       NEXT_DIST_DIR: `.next-local-${role.toLowerCase()}`,

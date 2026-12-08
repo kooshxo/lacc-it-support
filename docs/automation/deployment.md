@@ -2,11 +2,13 @@
 
 > This document was carried forward from the original automation checkpoint. The recovered Production application also includes SQL-backed ticketing, inventory, agreements and IT operations. Preserve the existing root deployment instructions for those features. Individual OAuth is explicitly enabled with `AUTH_PROVIDER`; shared Credentials login remains available for legacy ticketing. Automation UI is at `/automation`. Initial UI testing uses `pnpm preview:roles`; no OAuth setup is required locally. See [the recovery report](RECOVERY.md) and the root README.
 
+The current cross-repository status is in the [automation project checkpoint](checkpoint.md). It supersedes older statements below about Preview bootstrap, worker deployment, and completed Simulation QA.
+
 # Deployment and operations
 
 ## Current activation status
 
-This repository is not ready for production activation of the new automation workflow. Portal submission, Super Admin approval/rejection, provider-bound user management, audit access, worker leases, step-level onboarding, and .NET outbound polling are locally implemented and tested. No Neon production database, worker credential, network path, or service-account permission is configured. The .NET process refuses to start outside Development/Testing; the Exchange adapter remains Development-only and unverified, while AD and ID Flow are simulation-only. Do not activate the workflow or apply the migration to production.
+Production activation of the new automation workflow remains blocked. The isolated Preview branch is deployed with its automation database and role-bound Entra access, and the worker is reported deployed to LACC04 in Simulation. The hosted composite Simulation workflow is independently reported verified. No Production automation database, worker credential, network path, or service-account permission was configured as part of that Preview work. Live AD/Exchange execution, ID Flow writes/printing, and Feenics/CA4K integrations remain unverified or unimplemented. Do not activate live provisioning or apply an automation migration to Production.
 
 The existing ticket repositories remain Google Sheets and Microsoft Graph Excel. Their production credentials and workbook configuration are environment-specific and must be confirmed by the LACC owner; this repository does not contain or inspect those values.
 
@@ -33,7 +35,7 @@ psql $env:DATABASE_URL -v ON_ERROR_STOP=1 -f db/migrations/0001_automation.sql
 pnpm test:integration
 ```
 
-For hosted application traffic, the intended configuration is a pooled Neon `DATABASE_URL`; migration tooling must use a direct, non-pooled URL. This is guidance only; no hosted URL is configured here. Never print or commit database URLs.
+For hosted application traffic, the intended configuration is a pooled Neon `DATABASE_URL`; migration tooling must use a direct, non-pooled URL. The isolated Preview database is configured separately. Never print or commit database URLs.
 
 ## Authentication configuration names
 
@@ -42,6 +44,7 @@ For hosted application traffic, the intended configuration is a pooled Neon `DAT
 - `AUTH_MICROSOFT_ENTRA_ID_ID` and `AUTH_MICROSOFT_ENTRA_ID_SECRET` — Entra application credentials.
 - `DATABASE_URL` — server-only PostgreSQL connection string; users must have an active `application_users` row bound to their provider's stable subject.
 - `AUTH_SECRET` — Auth.js session encryption secret.
+- `AUTOMATION_UPN_SUFFIX` — non-secret DNS suffix used only to suggest the onboarding UPN. Set it only after the directory administrator confirms the current suffix. If unset, the UPN field stays blank and requires an explicitly approved value; do not guess from the work-email domain.
 
 Individual Google and Entra sign-ins require a matching active `application_users` row. Google uses its stable OIDC subject; Entra uses the tenant/object-ID pair. The shared Credentials account remains available for legacy ticketing and has no automation role mapping. No production values are provided. A tenant administrator must verify the application registration, callback URL, allowed account type, secret lifecycle, and authorized object IDs before enabling Entra.
 
@@ -61,7 +64,7 @@ After Entra is enabled, seed only the first verified individual identity as `SUP
 
 For Vercel Preview only, the automation database client can use the Neon integration variable `LACCPREVIEW_DATABASE_URL` when `DATABASE_URL` is unset and `VERCEL_ENV` is exactly `preview`. Production never falls back to that variable. Verify that the Neon integration points to the isolated preview project before deploying.
 
-## Initial Super Admin bootstrap (not yet applied)
+## Initial Production Super Admin bootstrap (not applied)
 
 After a database owner approves a non-production migration, an operator can seed the first Super Admin using the verified provider identity. The SQL parameter variables prevent values from being interpolated as SQL syntax:
 
@@ -77,7 +80,7 @@ psql "$env:DATABASE_URL" `
   -f db/seed/first-super-admin.sql
 ```
 
-Use a verified Google subject instead by setting `google_subject` and leaving both Entra values empty. The seed script creates a single `SUPER_ADMIN` identity; it does not grant access based on email or domain alone. The script has not been run against any hosted database.
+Use a verified Google subject instead by setting `google_subject` and leaving both Entra values empty. The seed script creates a single `SUPER_ADMIN` identity; it does not grant access based on email or domain alone. The script has not been run against Production. Preview identities were provisioned through the authorized Preview flow; consult the current checkpoint.
 
 ## Future machine placement
 

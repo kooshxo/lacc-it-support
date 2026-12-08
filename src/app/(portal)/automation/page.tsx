@@ -61,6 +61,7 @@ export default async function AutomationPage({
         <h2 className="sr-only">Employee onboarding and service requests</h2>
         <AutomationRequest
           windowsLab={process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab"}
+          upnSuffix={process.env.AUTOMATION_UPN_SUFFIX ?? ""}
           maySubmit={canSubmitProvisioningJobs(employee)}
           role={employee.role}
           sourceRequest={
