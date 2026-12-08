@@ -19,11 +19,13 @@ export function AutomationRequest({
   maySubmit,
   role,
   windowsLab = false,
+  windowsLabIdFlowEnabled = false,
   sourceRequest,
 }: {
   maySubmit: boolean;
   role: Employee["role"];
   windowsLab?: boolean;
+  windowsLabIdFlowEnabled?: boolean;
   sourceRequest?: { id: string; givenName: string; surname: string; email: string };
 }) {
   const pendingSubmission = useRef<{ body: string; key: string } | null>(null);
@@ -137,7 +139,8 @@ export function AutomationRequest({
                     .filter(([value]) =>
                       value === "EMPLOYEE_ONBOARDING"
                         ? true
-                        : canExecuteOperation(role, value) && (!windowsLab || !value.startsWith("IDFLOW_")),
+                        : canExecuteOperation(role, value) &&
+                          (!windowsLab || (value === "IDFLOW_CARDHOLDER_CREATE" && windowsLabIdFlowEnabled)),
                     )
                     .map(([value, label]) => (
                       <option key={value} value={value}>
@@ -189,8 +192,8 @@ export function AutomationRequest({
               )}
               {windowsLab && (
                 <p className="text-sm text-muted-foreground sm:col-span-2">
-                  This environment runs in WindowsLab mode. Requests can affect connected systems; ID Flow is
-                  unavailable.
+                  This environment runs in WindowsLab mode. Cardholder requests require separate Super Admin approval;
+                  badge printing is unavailable.
                 </p>
               )}
               {operation === "EMPLOYEE_ONBOARDING" && (

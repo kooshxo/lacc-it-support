@@ -35,6 +35,11 @@ export default async function AutomationPage({
       )}
       <AutomationRequest
         windowsLab={process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab"}
+        windowsLabIdFlowEnabled={
+          process.env.AUTOMATION_EXECUTION_MODE === "WindowsLab" &&
+          process.env.AUTOMATION_IDFLOW_ENABLED === "true" &&
+          process.env.VERCEL_ENV !== "production"
+        }
         maySubmit={canSubmitProvisioningJobs(employee)}
         role={employee.role}
         sourceRequest={
