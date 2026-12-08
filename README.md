@@ -1,5 +1,7 @@
 # LACC IT Support Portal
 
+> **Documentation status (December 8, 2026):** This default-branch README describes a historical application baseline, not necessarily the live deployment. See the [current review-branch documentation index](https://github.com/kooshxo/lacc-it-support/blob/docs/ecosystem-consolidation/README.md) for the reconciled toolkit, automation, inventory, agreements, and infrastructure-reader documentation. Those features are not all approved for Production. The actual infrastructure handbook remains restricted and is never published in this public repository. Verify the deployed Production commit rather than assuming it matches `main`.
+
 The LACC IT Support Portal is an internal, responsive operations interface for the Latin American Community Center IT team. It is a better view over the existing Google Sheet—not a parallel ticket database.
 
 ## Source of truth
@@ -118,4 +120,4 @@ Saving Resolved writes K=`Yes`, O=`YYYY-MM-DD`, P=`TRUE`, R=`<logged-in staff na
 
 Production access is Google OAuth with the IT allowlist. Secrets stay in Vercel environment variables. The GitHub `main` branch is intended to be protected with pull-request review and status checks; collaborators should work on branches and open PRs for review. Vercel is connected to this repository so approved pushes can deploy through the project’s normal integration.
 
-On the free plan, GitHub cannot enforce branch protection on this private personal repository. The repository therefore includes `.github/workflows/auto-pr.yml`: every push to a non-`main` branch opens one review PR automatically (and later pushes update that same PR). Production remains the `main` branch; review and merge are still manual. A GitHub Team/Enterprise organization can replace this workflow with enforced branch protection and required approvals.
+This repository is public; confirm current branch protection and required review settings in GitHub. The repository therefore includes `.github/workflows/auto-pr.yml`: every push to a non-`main` branch opens one review PR automatically (and later pushes update that same PR). Production remains the `main` branch; review and merge are still manual. A GitHub Team/Enterprise organization can replace this workflow with enforced branch protection and required approvals.
