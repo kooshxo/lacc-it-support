@@ -99,17 +99,21 @@ export async function submitAutomationJob(
   const executionMode = process.env.AUTOMATION_EXECUTION_MODE ?? "Simulation";
   if (executionMode !== "Simulation" && executionMode !== "WindowsLab")
     throw new Error("Invalid automation execution mode.");
+  const windowsLabCardholderRequest = executionMode === "WindowsLab" && request.jobType === "IDFLOW_CARDHOLDER_CREATE";
   if (
     executionMode === "WindowsLab" &&
     (process.env.VERCEL_ENV === "production" ||
-      request.jobType.startsWith("IDFLOW_") ||
+      (windowsLabCardholderRequest && process.env.AUTOMATION_IDFLOW_ENABLED !== "true") ||
+      operations.includes("IDFLOW_BADGE_PRINT") ||
       (request.jobType === "EMPLOYEE_ONBOARDING" &&
         (request.parameters.createCardholder || request.parameters.printBadge)))
   )
     return { kind: "forbidden" };
-  const approvalRequired = operations.some((operation) =>
-    requiresIndependentApproval(actor.role as "TECHNICIAN" | "ADMIN" | "SUPER_ADMIN", operation),
-  );
+  const approvalRequired =
+    windowsLabCardholderRequest ||
+    operations.some((operation) =>
+      requiresIndependentApproval(actor.role as "TECHNICIAN" | "ADMIN" | "SUPER_ADMIN", operation),
+    );
   const payloadHash = hashAutomationJob(request.jobType, request.parameters);
   const client = await getPool().connect();
   try {

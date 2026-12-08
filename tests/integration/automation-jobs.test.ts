@@ -8,6 +8,7 @@ import {
 } from "@/lib/automation-jobs";
 import { automationJobRequestSchema, automationOperations } from "@/lib/automation-payload";
 import { hashAutomationJob } from "@/lib/automation-job-hash";
+import { claimNextAutomationJob } from "@/lib/automation-worker";
 import type { Employee } from "@/lib/domain/models";
 import { getPool } from "@/lib/postgres";
 
@@ -435,6 +436,91 @@ describe("automation job submission", () => {
       vi.stubEnv("AUTOMATION_EXECUTION_MODE", "Simulation");
       await expect(getAutomationJobStatus(admin, submitted.job.id)).resolves.toMatchObject({
         executionMode: "WINDOWS_LAB",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("requires a different Super Admin to approve a gated WindowsLab cardholder request", async () => {
+    vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
+    vi.stubEnv("AUTOMATION_IDFLOW_ENABLED", "true");
+    vi.stubEnv("VERCEL_ENV", "");
+    try {
+      const request = automationJobRequestSchema.parse({
+        jobType: "IDFLOW_CARDHOLDER_CREATE",
+        parameters: { staffName: "Synthetic QA", department: "Testing", title: "Fixture" },
+      });
+      const submitted = await submitAutomationJob(superAdmin, request, randomUUID());
+      expect(submitted.kind).toBe("created");
+      if (submitted.kind !== "created") return;
+      expect(submitted.job.status).toBe("PENDING_APPROVAL");
+
+      const selfApproval = await decideAutomationJob(superAdmin, submitted.job.id, "APPROVED");
+      expect(selfApproval.kind).toBe("forbidden");
+
+      const reviewerId = randomUUID();
+      await getPool().query(
+        "INSERT INTO application_users (id, entra_tenant_id, entra_object_id, email, display_name, role) VALUES ($1, $2, $3, $4, $5, 'SUPER_ADMIN')",
+        [reviewerId, tenantId, randomUUID(), "reviewer@example.test", "Independent Reviewer"],
+      );
+      const reviewer = { ...superAdmin, applicationUserId: reviewerId, email: "reviewer@example.test" };
+      const approved = await decideAutomationJob(reviewer, submitted.job.id, "APPROVED");
+      expect(approved).toMatchObject({ kind: "decided", job: { status: "QUEUED", executionMode: "WINDOWS_LAB" } });
+
+      const stored = await getPool().query("SELECT approval_required FROM automation_jobs WHERE id = $1", [
+        submitted.job.id,
+      ]);
+      expect(stored.rows[0]?.approval_required).toBe(true);
+
+      const workerId = `idflow-lab-${randomUUID()}`;
+      await getPool().query(
+        "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['IDFLOW_CARDHOLDER_CREATE'], 'WindowsLab')",
+        [workerId, randomUUID().replaceAll("-", "").padEnd(64, "a")],
+      );
+      const worker = { workerId, capabilities: ["IDFLOW_CARDHOLDER_CREATE"], executionMode: "WindowsLab" as const };
+      vi.stubEnv("AUTOMATION_IDFLOW_ENABLED", "");
+      await expect(claimNextAutomationJob(worker, ["IDFLOW_CARDHOLDER_CREATE"], "WindowsLab")).resolves.toBeNull();
+      vi.stubEnv("AUTOMATION_IDFLOW_ENABLED", "true");
+      const claim = await claimNextAutomationJob(worker, ["IDFLOW_CARDHOLDER_CREATE"], "WindowsLab");
+      expect(claim).toMatchObject({
+        jobId: submitted.job.id,
+        approvalRequired: true,
+        approverId: reviewerId,
+        executionMode: "WindowsLab",
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("keeps WindowsLab ID Flow disabled by default and always rejects badge printing", async () => {
+    vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
+    vi.stubEnv("AUTOMATION_IDFLOW_ENABLED", "");
+    vi.stubEnv("VERCEL_ENV", "");
+    try {
+      const gatedCardholder = automationJobRequestSchema.parse({
+        jobType: "IDFLOW_CARDHOLDER_CREATE",
+        parameters: { staffName: "Synthetic QA", department: "Testing", title: "Fixture" },
+      });
+      await expect(submitAutomationJob(superAdmin, gatedCardholder, randomUUID())).resolves.toEqual({
+        kind: "forbidden",
+      });
+
+      vi.stubEnv("AUTOMATION_IDFLOW_ENABLED", "true");
+      const print = automationJobRequestSchema.parse({
+        jobType: "IDFLOW_BADGE_PRINT",
+        parameters: { cardholderId: 12 },
+      });
+      await expect(submitAutomationJob(superAdmin, print, randomUUID())).resolves.toEqual({ kind: "forbidden" });
+
+      vi.stubEnv("VERCEL_ENV", "production");
+      const productionCardholder = automationJobRequestSchema.parse({
+        jobType: "IDFLOW_CARDHOLDER_CREATE",
+        parameters: { staffName: "Synthetic QA", department: "Testing", title: "Fixture" },
+      });
+      await expect(submitAutomationJob(superAdmin, productionCardholder, randomUUID())).resolves.toEqual({
+        kind: "forbidden",
       });
     } finally {
       vi.unstubAllEnvs();

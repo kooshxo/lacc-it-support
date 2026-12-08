@@ -177,6 +177,28 @@ describe("automation PostgreSQL constraints", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 
+  it("allows the WindowsLab cardholder capability while rejecting badge printing", async () => {
+    await pool.query(
+      "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['IDFLOW_CARDHOLDER_CREATE'], 'WindowsLab')",
+      [`idflow-${randomUUID()}`, randomUUID().replaceAll("-", "").padEnd(64, "a")],
+    );
+    await expect(
+      pool.query(
+        "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['IDFLOW_BADGE_PRINT'], 'WindowsLab')",
+        [`print-${randomUUID()}`, randomUUID().replaceAll("-", "").padEnd(64, "b")],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+
+  it("requires independent approval metadata for WindowsLab cardholder jobs", async () => {
+    await expect(
+      pool.query(
+        "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('IDFLOW_CARDHOLDER_CREATE', 'QUEUED', $1, $2, $3, $4, 'WindowsLab', false)",
+        [requesterId, randomUUID(), { staffName: "Synthetic", department: "Test", title: "Fixture" }, "f".repeat(64)],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+  });
+
   it("allows a non-self Super Admin decision to move a job into the queue", async () => {
     const approvedJobId = randomUUID();
     const approvedPayloadHash = "d".repeat(64);

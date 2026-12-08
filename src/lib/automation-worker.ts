@@ -88,6 +88,14 @@ export async function claimNextAutomationJob(
     const capabilities = activeWorker.rows[0]?.capabilities?.filter(
       (capability) => requestedCapabilities.includes(capability) && isSupportedAutomationJobType(capability),
     );
+    if (
+      executionMode === "WindowsLab" &&
+      capabilities?.includes("IDFLOW_CARDHOLDER_CREATE") &&
+      process.env.AUTOMATION_IDFLOW_ENABLED !== "true"
+    ) {
+      await client.query("ROLLBACK");
+      return null;
+    }
     if (!capabilities?.length) {
       await client.query("ROLLBACK");
       return null;
