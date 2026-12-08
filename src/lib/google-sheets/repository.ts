@@ -7,10 +7,10 @@ import { AuthorizationError, ConflictError, NotFoundError, type TicketFilter, ty
 import { canonicalTicketStatus } from "@/lib/domain/ticket-status";
 import { parseGoogleFormsTimestamp } from "./time";
 import { ticketMetadataVersion } from "./version";
+import { submittedWithinLast14Days } from "@/lib/domain/ticket-date";
 
 const field = (row: unknown[], index: number | undefined) => String(index === undefined ? "" : row[index] ?? "").trim();
 const asDate = parseGoogleFormsTimestamp;
-const cutoff = new Date("2026-11-07T00:00:00-05:00");
 const statusFor = (status: string, solved: string): TicketStatus => {
   if (status) {
     const normalized = canonicalTicketStatus(status);
@@ -19,38 +19,74 @@ const statusFor = (status: string, solved: string): TicketStatus => {
   return String(solved).toLowerCase() === "true" || String(solved).toLowerCase() === "yes" ? "RESOLVED" : "NEW";
 };
 
-type Columns = Record<string, number>;
+type Columns = Record<string, number | undefined>;
 function columns(headers: unknown[]): Columns {
   const normalized = headers.map((h) => String(h ?? "").trim().toLowerCase());
   const find = (test: (value: string) => boolean, required = true) => {
     const index = normalized.findIndex(test);
     if (required && index < 0) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required header.");
-    return index;
+    return index < 0 ? undefined : index;
   };
   return {
-    timestamp: find((v) => v.startsWith("timestamp")), email: find((v) => v.includes("lacc work email")),
-    department: find((v) => v.startsWith("department")), phone: find((v) => v.startsWith("phone"), false),
-    extension: find((v) => v.startsWith("extension"), false), category: find((v) => v.startsWith("what do you need")),
-    problem: find((v) => v.startsWith("describe your problem"), false), access: find((v) => v.startsWith("describe the badge"), false),
-    site: find((v) => v.startsWith("site / building"), false), name: find((v) => v.startsWith("requester full name"), false),
-    resolved: find((v) => v.startsWith("resolved"), false), staff: find((v) => v.startsWith("staff resolved"), false),
-    ticketId: find((v) => v === "ticket id", false), status: find((v) => v === "status", false),
-    resolvedAt: find((v) => v === "resolved at", false), resolvedAtIso: find((v) => v === "resolved at iso", false), resolution: find((v) => v === "resolution details", false), updatedAt: find((v) => v === "last updated at", false),
+    timestamp: find((v) => v.startsWith("timestamp"), false) ?? (normalized[0] === "z\u0001" ? 0 : find((v) => v.startsWith("timestamp"))),
+    email: find((v) => v.includes("lacc work email") || v.startsWith("lacc's e-mail")),
+    department: find((v) => v.startsWith("department") || v.startsWith("in which department"), false),
+    phone: find((v) => v.startsWith("phone") || v.startsWith("lacc's cellphone"), false),
+    extension: find((v) => v.startsWith("extension"), false),
+    category: find((v) => v.startsWith("type of problem") || v.startsWith("type of propblem"), false) ?? find((v) => v.startsWith("what do you need"), false),
+    problem: find((v) => v.startsWith("describe your problem") || v.startsWith("please provide us with more detail"), false),
+    access: find((v) => v.startsWith("describe the badge"), false),
+    site: find((v) => v.startsWith("site / building") || v.startsWith("in which site"), false),
+    name: find((v) => v.startsWith("requester full name") || v.startsWith("full name"), false),
+    supervisorEmail: find((v) => v.startsWith("your supervisor"), false),
+    resolved: find((v) => v.startsWith("resolved") || v.startsWith("was it solved"), false),
+    staff: find((v) => v.startsWith("staff resolved") || v.startsWith("staff working the request"), false),
+    ticketId: find((v) => v === "ticket id" || v === "ticket number", false), status: find((v) => v === "status", false),
+    resolvedAt: find((v) => v === "resolved at" || v.startsWith("please in"), false),
+    resolvedAtIso: find((v) => v === "resolved at iso", false),
+    resolution: find((v) => v === "resolution notes" || v.startsWith("how did the problem"), false),
+    legacyResolution: find((v) => v === "resolution details", false),
+    updatedAt: find((v) => v === "last updated at" || v.startsWith("completed with time"), false),
   };
+}
+
+function submittedFields(headers: unknown[], row: unknown[], c: Columns): NonNullable<Ticket["submittedFields"]> {
+  const workflowField = /^(?:was it solved\??|resolved\??|status|staff resolved|staff working the request|ticket id|ticket number|resolved at|please in|resolved at iso|completed with time|last updated at|resolution details|resolution notes|how did the problem)/;
+  return headers.flatMap((rawHeader, index) => {
+    const value = field(row, index);
+    const header = String(rawHeader ?? "").trim().toLowerCase();
+    if (!value || index === c.timestamp || workflowField.test(header)) return [];
+    const textLabel = header.split(" / ")[0].replace(/[?.:]+$/, "").trim();
+    let label = textLabel.charAt(0).toUpperCase() + textLabel.slice(1);
+    let section: NonNullable<Ticket["submittedFields"]>[number]["section"] = "other";
+    let link: "tel" | "mailto" | undefined;
+    if (header.startsWith("full name") || header.startsWith("requester full name")) { label = "Full name"; section = "contact"; }
+    else if (header.startsWith("lacc's e-mail") || header.includes("lacc work email")) { label = "Work email"; section = "contact"; link = "mailto"; }
+    else if (header.startsWith("lacc's cellphone") || header.startsWith("phone")) { label = "Phone"; section = "contact"; link = "tel"; }
+    else if (header.startsWith("extension")) { label = "Extension"; section = "contact"; }
+    else if (header.startsWith("your supervisor")) { label = "Supervisor email"; section = "contact"; link = "mailto"; }
+    else if (header.startsWith("department") || header.startsWith("in which department")) { label = "Department"; section = "location"; }
+    else if (header.startsWith("site / building") || header.startsWith("in which site")) { label = "Location"; section = "location"; }
+    else if (header.startsWith("what do you need") || header.includes("check all it needs")) { label = "Requested IT needs"; section = "request"; }
+    else if (header.startsWith("describe your problem") || header.startsWith("please provide us with more detail")) { label = "Request details"; section = "request"; }
+    else if (header.startsWith("type of problem") || header.startsWith("type of propblem")) { label = "Request type"; section = "request"; }
+    else if (header.startsWith("describe the badge")) { label = "Access details"; section = "request"; }
+    return [{ label, value, section, ...(link ? { link } : {}) }];
+  });
 }
 
 type IntakeTicket = Ticket & { sourceRow: number };
 
-function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket | null {
+function ticketFrom(row: unknown[], sourceRow: number, c: Columns, headers: unknown[]): IntakeTicket | null {
   const created = asDate(field(row, c.timestamp));
-  if (!created || created < cutoff) return null;
+  if (!created) return null;
   const requesterEmail = field(row, c.email).toLowerCase();
   const detail = [field(row, c.problem), field(row, c.access)].filter(Boolean).join("\n");
   const needs = field(row, c.category);
   const solved = field(row, c.resolved);
   const status = field(row, c.status);
   const resolvedAt = field(row, c.resolvedAtIso) || field(row, c.resolvedAt);
-  const resolutionNotes = field(row, c.resolution);
+  const resolutionNotes = field(row, c.resolution) || field(row, c.legacyResolution);
   const staff = field(row, c.staff);
   const ticket: IntakeTicket = {
     sourceRow,
@@ -61,7 +97,7 @@ function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket
     requesterEmail,
     requesterName: field(row, c.name) || requesterEmail || "Unidentified requester",
     subject: needs || detail.slice(0, 100) || "IT support request",
-    description: detail || needs || "No additional details supplied.",
+    description: detail,
     category: needs || "General IT",
     priority: "P3" as Priority,
     status: statusFor(status, solved),
@@ -75,20 +111,21 @@ function ticketFrom(row: unknown[], sourceRow: number, c: Columns): IntakeTicket
     createdAt: created.toISOString(),
     updatedAt: field(row, c.updatedAt) || created.toISOString(),
     resolvedAt: resolvedAt && asDate(resolvedAt) ? asDate(resolvedAt)!.toISOString() : "",
-    version: ticketMetadataVersion(sourceRow, [field(row, c.updatedAt), field(row, c.status), field(row, c.resolvedAt), field(row, c.resolution), field(row, c.staff), field(row, c.resolved)]),
+    version: ticketMetadataVersion(sourceRow, [field(row, c.updatedAt), field(row, c.status), field(row, c.resolvedAt), field(row, c.resolution) || field(row, c.legacyResolution), field(row, c.staff), field(row, c.resolved)]),
     completedBy: staff,
     historicalStaff: staff,
     resolutionNotes,
     sourceSolvedValue: solved,
     sourceSolvedDate: resolvedAt,
     completionTimestamp: resolvedAt,
+    submittedFields: submittedFields(headers, row, c),
   };
   ticket.status = statusFor(status, solved);
   return ticket;
 }
 
 export class GoogleSheetTicketRepository implements TicketRepository {
-  private async tickets() { const table = await readGoogleSheetIntakeTable(); const c = columns(table.headers); return table.rows.map((row, index) => ticketFrom(row, index + 2, c)).filter((ticket): ticket is IntakeTicket => ticket !== null); }
+  private async tickets() { const table = await readGoogleSheetIntakeTable(); const c = columns(table.headers); return table.rows.map((row, index) => ticketFrom(row, index + 2, c, table.headers)).filter((ticket): ticket is IntakeTicket => ticket !== null); }
 
   async getEmployeeByEmail(email: string): Promise<Employee | null> {
     const normalized = email.trim().toLowerCase();
@@ -97,7 +134,7 @@ export class GoogleSheetTicketRepository implements TicketRepository {
   }
 
   async listTickets(filter: TicketFilter = {}) {
-    let tickets = await this.tickets();
+    let tickets = (await this.tickets()).filter((ticket) => submittedWithinLast14Days(ticket.createdAt));
     if (filter.requesterUid || filter.requesterEmail) tickets = tickets.filter((ticket) => ticket.requesterUid === filter.requesterUid || Boolean(filter.requesterEmail && ticket.requesterEmail === filter.requesterEmail.toLowerCase()));
     if (filter.status) tickets = tickets.filter((ticket) => ticket.status === filter.status);
     if (filter.assigneeUid) tickets = tickets.filter((ticket) => ticket.assigneeUid === filter.assigneeUid);
@@ -107,7 +144,7 @@ export class GoogleSheetTicketRepository implements TicketRepository {
 
   async getTicketByNumber(ticketNumber: string, actor: Employee): Promise<TicketDetail | null> {
     const ticket = (await this.tickets()).find((item) => item.ticketNumber === ticketNumber);
-    if (!ticket) return null;
+    if (!ticket || !submittedWithinLast14Days(ticket.createdAt)) return null;
     if (!canReadTicket(actor, ticket) && !canManageTickets(actor)) throw new AuthorizationError();
     return { ticket, messages: [], events: [], attachments: [] };
   }
@@ -127,15 +164,30 @@ export class GoogleSheetTicketRepository implements TicketRepository {
     const staff = input.completedBy?.trim() ?? ticket.completedBy ?? "";
     const table = await readGoogleSheetIntakeTable();
     const c = columns(table.headers);
-    const updates: Array<[string, string]> = [[columnLetter(c.status), nextStatus], [columnLetter(c.updatedAt), now]];
+    if (c.status === undefined && c.resolved === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required status header.");
+    if (nextStatus === "RESOLVED" && c.staff === undefined) throw new WorkbookUnavailableError("The TICKETS sheet is missing a required staff header.");
+    const updates: Array<[string, string]> = [];
+    const addUpdate = (index: number | undefined, value: string) => { if (index !== undefined) updates.push([columnLetter(index), value]); };
+    addUpdate(c.status, nextStatus);
+    addUpdate(c.updatedAt, now);
     if (nextStatus === "RESOLVED") {
-      updates.push([columnLetter(c.resolved), "TRUE"], [columnLetter(c.staff), staff], [columnLetter(c.resolvedAt), now]);
-      if (c.resolvedAtIso !== undefined) updates.push([columnLetter(c.resolvedAtIso), now]);
+      addUpdate(c.resolved, "TRUE");
+      addUpdate(c.staff, staff);
+      addUpdate(c.resolvedAt, now);
+      addUpdate(c.resolvedAtIso, now);
     } else {
-      updates.push([columnLetter(c.resolved), "FALSE"], [columnLetter(c.resolvedAt), ""]);
-      if (input.completedBy !== undefined) updates.push([columnLetter(c.staff), staff]);
+      addUpdate(c.resolved, "FALSE");
+      addUpdate(c.resolvedAt, "");
+      addUpdate(c.resolvedAtIso, "");
+      if (input.completedBy !== undefined) addUpdate(c.staff, staff);
     }
-    if (input.resolutionNotes !== undefined) updates.push([columnLetter(c.resolution), input.resolutionNotes]);
+    if (input.resolutionNotes !== undefined) {
+      const resolutionColumn = c.resolution ?? c.legacyResolution;
+      if (resolutionColumn === undefined && input.resolutionNotes.trim() !== ticket.resolutionNotes?.trim()) {
+        throw new WorkbookUnavailableError("The TICKETS sheet is missing a resolution notes column.");
+      }
+      addUpdate(resolutionColumn, input.resolutionNotes);
+    }
     await updateGoogleSheetIntakeRow(ticket.sourceRow, updates, { timestamp: ticket.createdAt, email: ticket.requesterEmail, ticketId: ticket.ticketUid.startsWith("google-row-") ? undefined : ticket.ticketUid, version: ticket.version });
     return { ...ticket, status: nextStatus, completedBy: staff, resolutionNotes: input.resolutionNotes ?? ticket.resolutionNotes, updatedAt: now, resolvedAt: nextStatus === "RESOLVED" ? now : "", version: ticketMetadataVersion(ticket.sourceRow, [now, nextStatus, nextStatus === "RESOLVED" ? now : "", input.resolutionNotes ?? ticket.resolutionNotes ?? "", staff, nextStatus === "RESOLVED" ? "TRUE" : "FALSE"]) };
   }
