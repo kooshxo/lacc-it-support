@@ -1,12 +1,21 @@
 # Automation project checkpoint
 
-Updated 2026-12-07. This is the current cross-repository checkpoint. Older recovery and worker package notes are historical and are superseded where they conflict with this page.
+Updated 2026-12-08. This is the current cross-repository checkpoint. Older dated recovery and worker package notes remain historical and are superseded where they conflict with this page.
+
+## Current branch and lab status — 2026-12-08
+
+- The ID Flow approval gate is consolidated onto the existing `feature/automation-integration` Preview branch. Its branch-scoped broker, authentication, and app-database settings are unchanged. No Vercel environment variable or Production setting was changed.
+- The branch-scoped Vercel Preview environment remains `AUTOMATION_EXECUTION_MODE=Simulation`. `AUTOMATION_IDFLOW_ENABLED` is absent, so submission and claim gates remain closed. Existing Entra and app-database settings remain configured for this branch; their secret values were not read.
+- The matching Neon Preview database branch `feature-automation-integration` already had schema through `0005_role_authorized_execution.sql`. Migration `0006_windowslab_idflow_cardholder.sql` is applied there and its constraints were verified. The migration permits the cardholder capability without badge printing and requires approval on WindowsLab cardholder jobs. No Production database was changed.
+- The user confirms worker release `d11da16` is deployed on LACC04, with health and Preview broker contact passing and Simulation still enabled. The worker was not changed, rebuilt, or redeployed for this portal update.
+- Local portal checks passed: Prettier, ESLint, TypeScript, all 153 unit tests, all 62 integration tests (one skipped), and a Webpack production build.
+- AD and ID Flow remain lab acceptance work only. Do not switch the worker to WindowsLab or open the ID Flow flag without separate authorization and an independent Super Admin approver. No live provisioning has occurred.
 
 ## Verified and reported milestones
 
 - Preview automation branch: `feature/automation-integration`. The UI redesign and approval presentation were deployed before this checkpoint. The earlier authenticated account-selection prompt and populated synthetic approval-card tests passed.
 - The user independently verified a hosted composite onboarding job through Neon: a distinct approver, one attempt, four successful Simulation operations, and nine audit events. Treat that hosted Simulation workflow as complete; do not rerun it without a reason.
-- The user reports that worker release `ae0d7fc` is deployed on LACC04, healthy, connected to the Preview broker, and in Simulation mode. No live AD, Exchange, ID Flow, Feenics, or CA4K operation has been authorized or performed.
+- The user confirms worker release `d11da16` is deployed on LACC04, with health and Preview broker contact passing and Simulation still enabled. No live AD, Exchange, ID Flow, Feenics, or CA4K operation has been authorized or performed.
 - Worker host access reported for the next administrator-run discovery: direct workstation-to-LACC04 WinRM is unavailable; the approved path uses LACCDC03. The current SCP command/aliases must be confirmed by the administrator before a transfer command is automated.
 - Current UI baseline at the start of the final usability phase: Preview commit `fb53ff3b`. The local fixture is synthetic and uses `example.invalid`; its `AUTOMATION_UPN_SUFFIX` must never be copied to Preview or Production.
 
@@ -15,16 +24,16 @@ Updated 2026-12-07. This is the current cross-repository checkpoint. Older recov
 - Production was not changed.
 - Portal and worker remain in Simulation by default. Production and Staging worker execution remain blocked by source policy.
 - The AD WindowsLab path creates disabled accounts and rejects existing-name collisions. No password is generated or placed in a job payload. The submitted approval payload binds the exact account identifiers; the worker must not silently pick a different identifier after approval.
-- ID Flow cardholder writes and badge printing are not implemented for WindowsLab. No Feenics or CA4K connector is implemented.
+- Standalone ID Flow cardholder creation is implemented behind the default-off submission/claim gate and independent Super Admin approval. Badge printing and combined onboarding with ID Flow remain blocked. No Feenics or CA4K connector is implemented.
 - User-supplied historical environment versions are not current inventory evidence. See [read-only administrator discovery](administrator-discovery.md).
 
 ## Remaining gates
 
-1. Confirm AD UPN suffixes, account-name/collision conventions, the allowed department list, lab OU, effective gMSA rights, and approved password activation/delivery policy.
-2. Confirm Exchange build/support status, lab endpoint, mailbox database, and effective `LACCExchangeSvc` scope. Do not start a migration without separate authorization.
-3. Confirm ID Flow edition, licensed CLI/integration options, schema behavior using an isolated copy, and a safe print-reconciliation method.
+1. The approved Automation-Lab OU and existing `LACCAutomation$` gMSA scope are confirmed. Keep group assignment empty. Password delivery/activation remains unresolved, so accounts must stay disabled.
+2. Exchange 2016, existing Kerberos connectivity, the scoped `LACCExchangeSvc` account, and mounted mailbox database are confirmed. Keep live Exchange execution blocked pending the supported-server decision; do not migrate or upgrade under this task.
+3. Run the synthetic local Jet fixture and follow the independent-approval acceptance steps in [windows-lab.md](windows-lab.md). Keep the feature gate closed until that review. Photo import and badge printing remain deferred.
 4. Confirm whether Feenics and/or NAPCO CA4K are actually deployed, licensed, and required. Choose one authoritative source for cardholder/access state and avoid duplicate record creation.
-5. If a worker update is separately authorized, use the CI-built immutable package below and the existing approved transfer/remoting path. Verify the artifact/manifest hashes before running the existing updater. This checkpoint does not authorize deployment or a worker mode change.
+5. Worker release `d11da16` is deployed on LACC04 per the user, with health and broker contact passing in Simulation. Do not rebuild or redeploy it for this portal change.
 
 ## Password requirement
 

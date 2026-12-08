@@ -320,7 +320,6 @@ export function AutomationRequest({
               )}
               {windowsLab && (
                 <p className="text-sm text-amber-900 sm:col-span-2">
-                <p className="text-sm text-amber-900 sm:col-span-2">
                   WindowsLab cardholder requests require separate Super Admin approval; badge printing is unavailable.
                 </p>
               )}
