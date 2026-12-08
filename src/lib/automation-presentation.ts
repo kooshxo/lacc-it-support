@@ -67,6 +67,7 @@ const fieldLabels: Record<string, string> = {
   permissions: "Permissions",
   requestedPermissions: "Requested permissions",
   decision: "Decision",
+  eventType: "Event type",
   reason: "Decision note",
   errorCode: "Error code",
   errorSummary: "Error summary",
@@ -100,6 +101,12 @@ function readableValue(key: string, value: unknown): string {
     if (key === "jobType") return formatJobType(value);
     if (key === "status") return formatAutomationStatus(value);
     if (key === "executionMode") return formatExecutionMode(value);
+    if (["stepKey", "operation", "operationType", "operationName"].includes(key))
+      return jobTypeLabels[value] ? formatJobType(value) : formatStepName(value);
+    if (["event", "eventType"].includes(key)) return formatAutomationEvent(value);
+    if (key === "decision") {
+      return ({ APPROVED: "Approved", REJECTED: "Rejected" } as Record<string, string>)[value] ?? value;
+    }
     if (key === "authorizedRole") {
       return (
         ({ TECHNICIAN: "Technician", ADMIN: "Admin", SUPER_ADMIN: "Super Admin" } as Record<string, string>)[value] ??
@@ -109,7 +116,14 @@ function readableValue(key: string, value: unknown): string {
     return value;
   }
   if (Array.isArray(value))
-    return value.map((item) => (typeof item === "object" ? "Details available" : String(item))).join(", ");
+    return value
+      .map((item) => {
+        if (typeof item === "object") return "Details available";
+        if (["operations", "operationTypes"].includes(key) && typeof item === "string")
+          return jobTypeLabels[item] ? formatJobType(item) : formatStepName(item);
+        return String(item);
+      })
+      .join(", ");
   if (value === null) return "None";
   return "Details available";
 }

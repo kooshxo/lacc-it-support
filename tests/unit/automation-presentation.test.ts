@@ -95,4 +95,22 @@ describe("automation presentation", () => {
       { label: "Authorized role", value: "Super Admin" },
     ]);
   });
+
+  it("formats audit operation keys, events, decisions, and operation lists", () => {
+    expect(
+      formatAutomationFields({
+        stepKey: "idflow-badge-print",
+        operation: "ad-account",
+        eventType: "JOB_STEP_FAILED",
+        decision: "APPROVED",
+        operations: ["AD_ACCOUNT_CREATE", "IDFLOW_BADGE_PRINT"],
+      }),
+    ).toEqual([
+      { label: "Operation", value: "Badge printing" },
+      { label: "Operation", value: "Active Directory account" },
+      { label: "Event type", value: "Operation failed" },
+      { label: "Decision", value: "Approved" },
+      { label: "Operations", value: "Create Active Directory account, Print badge" },
+    ]);
+  });
 });
