@@ -232,46 +232,58 @@ try {
   const fixtureRoles = approvalUiOnly ? [[2, "SUPER_ADMIN"]] : roles.map((role, index) => [index, role]);
   for (const [index, role] of fixtureRoles) {
     const port = approvalUiOnly ? 3113 : 3111 + index;
-    start(path.join(root, "node_modules", ".bin", "next"), ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(port)], {
-      NODE_ENV: "development",
-      AUTH_BYPASS: "true",
-      LOCAL_FIXTURE_ROLE: role,
-      AUTH_SECRET: randomUUID() + randomUUID(),
-      DATA_BACKEND: "sql",
-      TICKET_BACKEND: "fixture",
-      AUTOMATION_UPN_SUFFIX: "example.invalid",
-      DATABASE_URL: databaseUrl,
-      APP_DATABASE_URL: databaseUrl,
-      NEXT_DIST_DIR: `.next-local-${role.toLowerCase()}`,
-      NOTIFICATIONS_ENABLED: "false",
-      NEXT_TELEMETRY_DISABLED: "1",
-    });
+    start(
+      path.join(root, "node_modules", ".bin", "next"),
+      ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", String(port)],
+      {
+        NODE_ENV: "development",
+        AUTH_BYPASS: "true",
+        LOCAL_FIXTURE_ROLE: role,
+        AUTH_SECRET: randomUUID() + randomUUID(),
+        DATA_BACKEND: "sql",
+        TICKET_BACKEND: "fixture",
+        AUTOMATION_UPN_SUFFIX: "example.invalid",
+        DATABASE_URL: databaseUrl,
+        APP_DATABASE_URL: databaseUrl,
+        NEXT_DIST_DIR: `.next-local-${role.toLowerCase()}`,
+        NOTIFICATIONS_ENABLED: "false",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    );
     await ready(port);
   }
   if (!approvalUiOnly)
-    start(path.join(root, "node_modules", ".bin", "next"), ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3114"], {
-      NODE_ENV: "development",
-      AUTH_BYPASS: "true",
-      DEMO_USER_EMAIL: "employee@thelatincenter.org",
-      AUTH_SECRET: randomUUID() + randomUUID(),
-      DATA_BACKEND: "fixture",
-      TICKET_BACKEND: "fixture",
-      NEXT_DIST_DIR: ".next-local-employee",
-      NOTIFICATIONS_ENABLED: "false",
-      NEXT_TELEMETRY_DISABLED: "1",
-    });
+    start(
+      path.join(root, "node_modules", ".bin", "next"),
+      ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3114"],
+      {
+        NODE_ENV: "development",
+        AUTH_BYPASS: "true",
+        DEMO_USER_EMAIL: "employee@thelatincenter.org",
+        AUTH_SECRET: randomUUID() + randomUUID(),
+        DATA_BACKEND: "fixture",
+        TICKET_BACKEND: "fixture",
+        NEXT_DIST_DIR: ".next-local-employee",
+        NOTIFICATIONS_ENABLED: "false",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    );
   if (!approvalUiOnly) await ready(3114, "/dashboard");
   if (!approvalUiOnly)
-    start(path.join(root, "node_modules", ".bin", "next"), ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3115"], {
-      NODE_ENV: "development",
-      AUTH_BYPASS: "false",
-      AUTH_SECRET: randomUUID() + randomUUID(),
-      DATA_BACKEND: "fixture",
-      TICKET_BACKEND: "fixture",
-      NEXT_DIST_DIR: ".next-local-anonymous",
-      NOTIFICATIONS_ENABLED: "false",
-      NEXT_TELEMETRY_DISABLED: "1",
-    });
+    start(
+      path.join(root, "node_modules", ".bin", "next"),
+      ["dev", "--webpack", "--hostname", "127.0.0.1", "--port", "3115"],
+      {
+        NODE_ENV: "development",
+        AUTH_BYPASS: "false",
+        AUTH_SECRET: randomUUID() + randomUUID(),
+        DATA_BACKEND: "fixture",
+        TICKET_BACKEND: "fixture",
+        NEXT_DIST_DIR: ".next-local-anonymous",
+        NOTIFICATIONS_ENABLED: "false",
+        NEXT_TELEMETRY_DISABLED: "1",
+      },
+    );
   if (!approvalUiOnly) await ready(3115, "/api/health", true);
   if (!approvalUiOnly) await mkdir(path.join(directory, "worker-home"));
   if (!approvalUiOnly)
