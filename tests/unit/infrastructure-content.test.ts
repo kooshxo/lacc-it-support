@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
 import {
   parseInfrastructureBlocks,
   searchInfrastructureSections,
@@ -48,6 +49,22 @@ describe("infrastructure document search", () => {
 });
 
 describe("infrastructure block validation", () => {
+  it("accepts every block in the complete synthetic handbook fixture", () => {
+    const fixture = JSON.parse(
+      readFileSync(new URL("../fixtures/infrastructure-preview.json", import.meta.url), "utf8"),
+    ) as { sections: Array<{ blocks: unknown[] }> };
+    const blockTypes = new Set<string>();
+
+    expect(fixture.sections).toHaveLength(16);
+    for (const section of fixture.sections) {
+      for (const block of parseInfrastructureBlocks({ blocks: section.blocks })) {
+        blockTypes.add(block.type);
+      }
+    }
+
+    expect([...blockTypes].sort()).toEqual(["callout", "diagram", "heading", "paragraph", "references", "table"]);
+  });
+
   it("accepts only supported structured blocks and rejects arbitrary HTML blocks", () => {
     expect(() =>
       parseInfrastructureBlocks({ blocks: [{ type: "html", value: "<script>alert(1)</script>" }] }),

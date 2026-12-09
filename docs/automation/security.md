@@ -20,7 +20,7 @@
 ## Current limitations
 
 - Individual OAuth is disabled when `AUTH_PROVIDER` is unset; shared Credentials sign-in remains available for legacy ticketing only. Entra sign-in and role-bound identities have been exercised in isolated Preview. Production provider configuration and role assignments remain unverified.
-- The .NET worker runs on LACC04 and connects to the Preview broker per the current [project checkpoint](checkpoint.md). Production worker credentials, network path, database, and deployment remain unconfigured. Live connectors remain gated.
+- Environment-specific worker host, broker, and identity details are maintained in the private [worker checkpoint](https://github.com/kooshxo/LACC.Exchange.Automation/blob/codex/shared-it-admin-toolkit/docs/portal/automation/checkpoint.md). That dated record reports the worker in Simulation; this public page does not verify current host state. Production worker credentials and live connector writes remain outside this source review.
 - Ticket data still lives in the existing spreadsheet repositories. Their cross-instance concurrency and operational recovery limits remain.
 - No bulk application-user import has been run. The Super Admin interface can add users only for the currently selected provider using a stable provider identifier.
 - No production connector, identity, service account, database migration, deployment, or infrastructure change has been activated.

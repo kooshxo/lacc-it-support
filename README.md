@@ -1,10 +1,10 @@
 # LACC IT Support Portal
 
-The LACC IT Support Portal is an internal, responsive operations interface for the Latin American Community Center IT team. It is a better view over the existing Google Sheet—not a parallel ticket database.
+The LACC IT Support Portal is an internal, responsive operations interface for the Latin American Community Center IT team. It combines the existing Google Sheets ticket workflow with SQL-backed inventory, custody, agreements and IT operations. Automation, the infrastructure reader and shared toolkit are additional Preview workstreams, not yet approved for Production.
 
 ## Source of truth
 
-The master Google Sheet remains authoritative. Each imported ticket retains its source sheet/tab and row reference. The portal reads form-response rows, normalizes them for search and display, and writes completion changes back to that same row. Original bilingual request text, requester details, site, department, category, supervisor data, historical notes, and historical staff values are preserved.
+The master Google Sheet remains authoritative for the current Production ticket intake; the configured inventory/agreements database is authoritative for those workflows. Each imported ticket retains its source sheet/tab and row reference. The portal reads form-response rows, normalizes them for search and display, and writes completion changes back to that same row. Original bilingual request text, requester details, site, department, category, supervisor data, historical notes, and historical staff values are preserved.
 
 Historical rows are considered resolved when the sheet has a completion-like value, a valid completion date/timestamp, or a real value in **Staff working the request / staff tomando la solicitud**. `TBD`, blank, `N/A`, and whitespace-only values are not staff evidence. This keeps worked historical tickets out of the Received queue while allowing an untouched request to remain visible.
 
@@ -57,7 +57,7 @@ pnpm test
 pnpm build
 ```
 
-Fixture mode is for local development only. Production must use the configured SQL backend, shared IT credentials, and required migrations. See [DEPLOYMENT.md](./DEPLOYMENT.md) and [SECURITY.md](./SECURITY.md).
+Fixture mode is for local development only. Production must preserve its configured ticket and inventory backends, staff authentication, and required migrations. See [DEPLOYMENT.md](./DEPLOYMENT.md) and [SECURITY.md](./SECURITY.md).
 
 ## Configuration
 
@@ -118,7 +118,7 @@ Saving Resolved writes K=`Yes`, O=`YYYY-MM-DD`, P=`TRUE`, R=`<logged-in staff na
 
 Production access uses the shared IT credential and SQL-backed attempt throttling. Secrets stay in Vercel environment variables. The GitHub `main` branch is intended to be protected with pull-request review and status checks; collaborators should work on branches and open PRs for review. Vercel is connected to this repository so approved pushes can deploy through the project’s normal integration.
 
-On the free plan, GitHub cannot enforce branch protection on this private personal repository. The repository therefore includes `.github/workflows/auto-pr.yml`: every push to a non-`main` branch opens one review PR automatically (and later pushes update that same PR). Production remains the `main` branch; review and merge are still manual. A GitHub Team/Enterprise organization can replace this workflow with enforced branch protection and required approvals.
+This portal repository is public; verify current branch protection and required reviews in GitHub settings. The repository therefore includes `.github/workflows/auto-pr.yml`: every push to a non-`main` branch opens one review PR automatically (and later pushes update that same PR). The default branch is not sufficient proof of what is deployed; verify the live Production deployment commit and use the reconciliation gate before any merge or promotion. A GitHub Team/Enterprise organization can replace this workflow with enforced branch protection and required approvals.
 
 ## SQL + Microsoft employee intake (opt-in branch)
 
@@ -155,18 +155,28 @@ Return to the Admin tab and check the job ID until `COMPLETED` and `SIMULATION_O
 
 The IT portal is intended to be the internal, role-restricted entry point for operations documentation and approved administrative tooling. The handbook scope includes infrastructure inventory and discovery evidence; system topology and dependencies; directory services (AD, DNS, DHCP and Group Policy); networking and remote access; messaging; databases; storage; virtualization; backup and recovery; automation; failure impact and recovery order; security; operational runbooks; and known discovery gaps. Application coverage includes ticket intake, inventory and custody, agreements, onboarding, identity and authorization, integration contracts, testing and release procedures.
 
-Automation documentation on the integration branch:
+The detailed deployment, discovery, checkpoint, and Windows lab procedures are restricted to the private automation repository. Public placeholders in `docs/automation/` contain links only. The public [automation architecture](docs/automation/architecture.md), [security](docs/automation/security.md), and [authorization policy](docs/automation/authorization-policy.md) describe application behavior without publishing infrastructure host details.
 
 - [Current automation checkpoint](docs/automation/checkpoint.md) — deployment and acceptance state; check the latest dated evidence before using historical notes.
 - [Automation architecture](docs/automation/architecture.md), [security](docs/automation/security.md), and [deployment](docs/automation/deployment.md).
-- [Windows lab acceptance](docs/automation/windows-lab.md) and [administrator discovery](docs/automation/administrator-discovery.md) — controlled validation procedures, not authorization to execute.
+- [Windows lab acceptance](docs/automation/windows-lab.md) and [administrator discovery](docs/automation/administrator-discovery.md) — restricted runbooks in the private repository.
 
 ### Shared IT administration toolkit
 
-The infrastructure handbook includes a Toolkit section visible only to Super Admins. Server routes recheck the role before returning private release metadata, documentation, or package bytes. Version `1.0.0` contains 54 PowerShell commands for session management, worker status and packages, directory and messaging lookups, project checks, and other documented operations. The source and immutable release assets stay in the private `LACC.Exchange.Automation` repository.
+The Preview infrastructure interface includes a Toolkit section visible only to Super Admins. The real infrastructure handbook is not stored in public source, and its Production import is not confirmed. Server routes recheck the role before returning private release metadata, documentation, or package bytes. Version `1.0.0` contains 54 PowerShell commands for session management, worker status and packages, directory and messaging lookups, project checks, and other documented operations. The source and immutable release assets stay in the private `LACC.Exchange.Automation` repository.
 
 Preview distribution requires a Vercel Preview-only `TOOLKIT_GITHUB_TOKEN`: a GitHub fine-grained token restricted to the private automation repository with `Contents: Read-only`. The browser receives a portal-proxied package only after version, metadata, size, and SHA256 validation. Token setup, release assets, supported platforms, and acceptance boundaries are in the [shared toolkit distribution guide](docs/shared-it-toolkit.md); the 54-command reference remains in the private automation repository.
 
-Installation is current-user scoped and does not modify profiles, aliases, credentials, execution policy, or machine permissions. Commands use existing delegated permissions and retain confirmation, independent approval, dry-run, and rollback controls. No toolkit release is enabled for Production. The automation worker remains in Simulation mode.
+Installation is current-user scoped and does not modify profiles, aliases, credentials, execution policy, or machine permissions. Commands use existing delegated permissions and retain confirmation, independent approval, dry-run, and rollback controls. The private 1.0.0 release is published; authenticated Preview download and real workstation acceptance remain pending. No toolkit distribution is enabled for Production. The automation worker remains in Simulation mode.
 
 The required staging-to-Production source and behavior audit is recorded in the [Production reconciliation gate](docs/production-reconciliation.md). It must remain satisfied for toolkit acceptance; it does not authorize a Production merge or deployment.
+
+## Documentation index and content ownership
+
+- [Application architecture and workflows](docs/architecture/lacc-it-support-architecture.md), [inventory migration](INVENTORY-MIGRATION.md), [ticket migration](TICKET-MIGRATION.md), [agreements release](docs/AGREEMENTS-RELEASE.md), and [new-hire intake](docs/NEW-HIRE-SETUP-INTAKE.md).
+- [Infrastructure content operations](docs/infrastructure-content-operations.md) and [reviewed Production import procedure](docs/infrastructure-production-release.md). The actual 16-section evidence-based handbook, restricted architecture and detailed operational procedures belong in the private automation repository and the authorized database reader; the 16-section fixture in this public repository is synthetic, not real infrastructure evidence.
+- [Automation authorization](docs/automation/authorization-policy.md), [current checkpoint](docs/automation/checkpoint.md), [toolkit distribution](docs/shared-it-toolkit.md), and [Production reconciliation](docs/production-reconciliation.md).
+
+Current reported Production ticket-details fix: commit `2efdf4cfba65ae400381faa428f0a2e8abafd14d`. Reconciled toolkit Preview: `a104ac12dc4ca626def112eb2bfb59c178204684`. Preserve rolling 14-day ticket visibility, removal of the solved metric, ticket details, inventory discovery, agreements, and authentication behavior in future releases. The final authenticated Production ticket check is pending. These identifiers are historical release evidence, not a substitute for checking the current deployment.
+
+Ownership transfer, restricted handbook import, WindowsLab activation and Production release are separate approval gates. No sensitive handbook data may be committed to this public repository. The canonical restricted index is maintained in the private automation repository.

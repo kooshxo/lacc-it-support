@@ -16,7 +16,7 @@ For the New Hire Setup choice, the Apps Script should send the existing signed w
   "locations": ["Remote / Remoto"],
   "sharedDriveAccess": "",
   "equipmentDetails": "",
-  "contactEmail": "employee@thelatincenter.org"
+  "contactEmail": "employee@example.invalid"
 }
 ```
 
