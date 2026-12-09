@@ -19,7 +19,14 @@ export default async function InfrastructurePage({ searchParams }: { searchParam
   const params = await searchParams;
   const query = single(params.q).trim().slice(0, 120);
   const requestedSection = single(params.section);
-  const documentSet = await getInfrastructureDocumentSet();
+  let documentSet: Awaited<ReturnType<typeof getInfrastructureDocumentSet>> = null;
+  let handbookUnavailable = false;
+  try {
+    documentSet = await getInfrastructureDocumentSet();
+  } catch (error) {
+    handbookUnavailable = true;
+    console.error("Infrastructure handbook lookup failed.", error);
+  }
   const matches = documentSet ? searchInfrastructureSections(documentSet.sections, query) : [];
   const selected = matches.find((section) => section.id === requestedSection) ?? matches[0];
   const categories = [...new Set(matches.map((section) => section.category))];
@@ -42,9 +49,13 @@ export default async function InfrastructurePage({ searchParams }: { searchParam
           <div className="flex items-start gap-3">
             <FileSearch className="mt-0.5 size-5 shrink-0 text-muted-foreground" />
             <div>
-              <h2 className="font-semibold">No reviewed handbook is published</h2>
+              <h2 className="font-semibold">
+                {handbookUnavailable ? "Infrastructure reference is unavailable" : "No reviewed handbook is published"}
+              </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                The restricted content store has no published document version.
+                {handbookUnavailable
+                  ? "The restricted handbook content is unavailable. Toolkit access remains available below."
+                  : "The restricted content store has no published document version."}
               </p>
             </div>
           </div>
