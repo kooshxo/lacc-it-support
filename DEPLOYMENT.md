@@ -1,47 +1,32 @@
-# Deployment
+# Deployment and cutover
 
-## Google Sheets production setup
+## Current state
 
-The Google Sheet is the canonical source. Configure these Vercel environment variables for Production and Preview:
+- The public `lacc-it-support.vercel.app` domain is assigned to the ready SQL-backed Production deployment.
+- Production and Preview use separate Neon SQL databases with migrations 001–009 and restricted runtime roles.
+- Both databases contain the field-verified asset tracker snapshot, imported ticket history, and approved printer-reference fields. Password and credential data was excluded.
+- The bound Google Form Apps Script bridge and form-submit/retry triggers are installed. The public endpoint rejects unsigned requests as expected; a real Form submission still needs end-to-end confirmation in SQL.
+- The local source closes the old employee ticket pages inside the portal. Deploy this change before claiming the public app has no second intake route. Intended employee intake is only the public bilingual Google Form; the authenticated app is the IT workspace.
 
-```text
-DATA_BACKEND=google
-AUTH_BYPASS=false
-AUTH_GOOGLE_ID=<secret>
-AUTH_GOOGLE_SECRET=<secret>
-AUTH_SECRET=<secret>
-IT_STAFF_EMAILS=staff-one@example.org,staff-two@example.org
-DEMO_USER_EMAIL=demo@example.org
-DEMO_STAFF_NAME=IT Staff
-GOOGLE_SHEETS_SPREADSHEET_ID=your-google-sheet-id
-GOOGLE_SHEETS_TAB_NAME=IT support request
-GOOGLE_SHEETS_CLIENT_ID=<secret>
-GOOGLE_SHEETS_CLIENT_SECRET=<secret>
-GOOGLE_SHEETS_REFRESH_TOKEN=<secret>
-```
+## Remaining operational checks
 
-Keep `AUTH_BYPASS=false` in production. Configure `AUTH_GOOGLE_ID`, `AUTH_GOOGLE_SECRET`, and `AUTH_SECRET`, and set `IT_STAFF_EMAILS` to the explicit staff allowlist. The portal rejects Google accounts not on that list.
+1. Submit one controlled request through the Form and verify it creates exactly one SQL ticket. Confirm idempotent delivery does not create a duplicate and retry behavior is observable.
+2. Review IT login, ticket triage/update, asset search and custody, printer directory, and new-hire setup on the public deployment.
+3. Confirm a restorable SQL backup and organizational sign-off before retiring Dom's asset tracker and historical ticket sheets. Keep those sources read-only until then.
 
-The portal reads the `IT support request` tab directly. It displays only rows dated on or after the most recent Wednesday and leaves historical rows untouched. Completing a ticket writes `Yes` to K, the completion timestamp to P, and the typed staff name to R on that request's exact source row.
+The source now uses a shared IT username and password. The password is checked against a salted scrypt hash in the Vercel Secret `IT_SHARED_PASSWORD_HASH`; the username is `IT_SHARED_USERNAME`. The shared account is attributed as `IT Staff`, so the app does not identify an individual technician. The rate-limit table is migrated additively during Vercel builds, using the environment’s owner and restricted runtime database URLs. Local builds do not run database migrations.
 
-## Legacy Microsoft Excel setup
+Before deploying this authentication change, generate a fresh password hash with `node scripts/generate-shared-it-login-hash.mjs` from an interactive terminal and save the printed hash directly as a Production Secret named `IT_SHARED_PASSWORD_HASH`. Never send the password or hash in chat or commit it. Production `IT_SHARED_USERNAME=Staff` is already configured. After saving the secret, redeploy so the production app receives it. The sign-in code allows only the shared identity when `DATA_BACKEND=sql`.
 
-1. Export the historical Google Sheet only after LACC approves the migration; create one `.xlsx` in SharePoint/OneDrive for Business and preserve the historical response tab.
-2. Add the required named Excel Tables from `src/lib/excel/tables.ts`, seed `tblEmployees`, and create a `tblLegacyIntake` table that preserves the source form columns in their existing order. The legacy columns are K `Was it solved?`, P `Completed with time Stamp`, R `Staff working the request / staff tomando la solicitud`, and S `Ticket Number`. Remove credential tabs from any workbook accessible to the application.
-3. Register a single-tenant Microsoft Entra web app. Configure the production callback URL `/api/auth/callback/microsoft-entra-id`, delegated `User.Read`, `offline_access`, and the least-privileged delegated `Files.ReadWrite` needed for the workbook operator. Do not grant broad application Graph permissions for Excel.
-4. Complete the one-time interactive operator authorization and store the resulting refresh authorization as `WORKBOOK_OPERATOR_REFRESH_TOKEN` in Vercel. Preserve token rotation and re-authorize if Microsoft revokes it.
-5. Configure `AUTH_SECRET`, tenant/client settings, workbook drive/item IDs, and the private attachment folder ID as Vercel secrets.
+## Migrated data
 
-When an IT agent saves a ticket as `RESOLVED` or `CLOSED`, the app updates the matching `tblLegacyIntake` row by ticket number: K becomes `Yes`, P receives the completion timestamp, and R receives the authenticated employee display name (for example, `Duane`). If the source row cannot be found, the update fails safely instead of claiming completion.
+- Asset tracker: 13 source tables and 439 rows, including 88 assets, 10 people, and 7 custody records. The authorized complete export was field-by-field verified in Production and Preview; raw JSON rows are retained alongside operational tables.
+- Ticket history: 4,412 nonempty source rows preserved; 4,328 timestamped rows are available as SQL tickets. Rows without valid ticket timestamps remain in the source snapshot.
+- Printer directory: approved location/IP reference fields only. No printer passwords or other credentials were copied.
+- The export contained no asset attachments. Existing source ticket numbers remain source metadata because some legacy numbers are duplicated.
 
-## Vercel steps
+## Verification
 
-```text
-pnpm install
-pnpm verify
-vercel link
-vercel env add ...
-vercel --prod
-```
+Preview and the Production-targeted deployment complete build and TypeScript checks. Inventory import verifiers compare all source records, and the ticket verifier compares original sheet cells. The signed endpoint was exercised in Preview and Production, including duplicate delivery; temporary validation tickets were removed. The public endpoint and Apps Script triggers are configured, but a real Form submission still needs confirmation.
 
-Run browser checks against the deployment before promoting it. Keep the production workbook in OneDrive/SharePoint so version history can restore a prior version after an accidental mass edit or script change. Microsoft documents that version history is the recovery path for automated workbook changes: https://learn.microsoft.com/en-us/office/dev/scripts/testing/undo.
+Do not run `pnpm verify` as part of deployment unless requested. TypeScript and the Vercel production build are the release checks used for this cutover.
