@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { MarkdownCodeBlock, MarkdownContent } from "@/components/markdown-content";
+import { splitToolkitDocumentation, ToolkitCommandReference } from "@/components/toolkit-command-reference";
 
 type ToolkitRelease = {
   version: string;
@@ -17,6 +19,7 @@ export function InfrastructureToolkit() {
   const [documentation, setDocumentation] = useState<string | null>(null);
   const [documentationError, setDocumentationError] = useState<string | null>(null);
   const releaseVersion = release?.version;
+  const documentationParts = documentation ? splitToolkitDocumentation(documentation) : null;
 
   useEffect(() => {
     let active = true;
@@ -112,7 +115,7 @@ export function InfrastructureToolkit() {
             <p className="text-xs font-medium">SHA256. Verify this value before installing.</p>
             <code className="mt-1 block break-all text-xs">{release.sha256}</code>
           </div>
-          <div className="grid gap-4 xl:grid-cols-3">
+          <div className="toolkit-installation space-y-3">
             <CommandBlock
               title="Install"
               command={`$version = '${release.version}'\n$package = Read-Host 'Full path to the downloaded ZIP'\nif ((Get-FileHash -LiteralPath $package -Algorithm SHA256).Hash -ne '${release.sha256}') { throw 'Toolkit package checksum mismatch.' }\n$tools = Join-Path ([IO.Path]::GetTempPath()) "LACC.ITToolkit_$version"\nExpand-Archive -LiteralPath $package -DestinationPath $tools\n& (Join-Path $tools 'Install-Toolkit.ps1') -PackagePath $package -ExpectedSha256 '${release.sha256}'\n$moduleRoot = if ($env:OS -eq 'Windows_NT') { $shell = if ($PSVersionTable.PSEdition -eq 'Desktop') { 'WindowsPowerShell' } else { 'PowerShell' }; Join-Path (Join-Path ([Environment]::GetFolderPath('MyDocuments')) $shell) 'Modules' } else { Join-Path $HOME '.local/share/powershell/Modules' }\nImport-Module (Join-Path $moduleRoot "Lacc.ITToolkit/$version/Lacc.ITToolkit.psd1")`}
@@ -130,20 +133,27 @@ export function InfrastructureToolkit() {
             Installation is current-user scoped and side-by-side. It leaves PowerShell profiles, existing module
             versions, credentials, and machine permissions unchanged.
           </p>
-          <details id="shared-toolkit-command-reference" className="rounded-lg border">
-            <summary className="min-h-12 cursor-pointer px-4 py-3 text-sm font-semibold">
-              Command reference: all 54 commands
-            </summary>
-            {documentation ? (
-              <pre className="max-h-[60vh] overflow-auto border-t bg-muted/40 p-4 text-xs leading-5">
-                <code>{documentation}</code>
-              </pre>
-            ) : (
-              <p className="border-t p-4 text-sm text-muted-foreground" role="status">
-                {documentationError ?? "Loading the private command reference…"}
-              </p>
-            )}
-          </details>
+          {documentationParts ? (
+            <div id="shared-toolkit-command-reference" className="space-y-6 border-t pt-5">
+              <details className="rounded-lg border">
+                <summary className="min-h-12 cursor-pointer px-4 py-3 text-sm font-semibold">Release guide</summary>
+                <MarkdownContent markdown={documentationParts.before} className="p-4" />
+              </details>
+              <ToolkitCommandReference
+                markdown={documentationParts.reference}
+                introduction={documentationParts.introduction}
+              />
+              <MarkdownContent markdown={documentationParts.after} />
+            </div>
+          ) : documentationError ? (
+            <p className="border-t p-4 text-sm text-muted-foreground" role="status">
+              {documentationError}
+            </p>
+          ) : (
+            <p className="border-t p-4 text-sm text-muted-foreground" role="status">
+              Loading the private command reference…
+            </p>
+          )}
         </div>
       ) : (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground" role="status">
@@ -156,11 +166,12 @@ export function InfrastructureToolkit() {
 
 function CommandBlock({ title, command }: { title: string; command: string }) {
   return (
-    <div className="min-w-0">
-      <h3 className="text-sm font-semibold">{title}</h3>
-      <pre className="mt-2 overflow-x-auto rounded-md bg-muted p-3 text-xs leading-5">
-        <code>{command}</code>
-      </pre>
+    <div
+      data-testid={`toolkit-install-${title.toLowerCase().split(" ")[0]}`}
+      className="min-w-0 rounded-lg border p-3 sm:p-4"
+    >
+      <h3 className="mb-2 text-sm font-semibold">{title}</h3>
+      <MarkdownCodeBlock text={command} language="powershell" label={`${title} command`} />
     </div>
   );
 }

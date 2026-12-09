@@ -9,7 +9,7 @@ export default defineConfig({
   use: { ...devices["Desktop Chrome"], trace: "off" },
   webServer: {
     command: "node scripts/local-role-preview.mjs --approval-ui-only",
-    url: "http://127.0.0.1:3113/infrastructure",
+    url: "http://127.0.0.1:3113/automation",
     reuseExistingServer: false,
     timeout: 180_000,
     gracefulShutdown: { signal: "SIGTERM", timeout: 45_000 },

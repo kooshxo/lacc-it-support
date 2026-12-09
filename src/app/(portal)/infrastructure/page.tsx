@@ -2,6 +2,7 @@ import Link from "next/link";
 import { AlertTriangle, BookOpenText, ChevronRight, FileSearch, Info, ShieldAlert } from "lucide-react";
 import { requireAdmin } from "@/lib/authz";
 import { InfrastructureToolkit } from "@/components/infrastructure-toolkit";
+import { InlineMarkdown, MarkdownContent } from "@/components/markdown-content";
 import {
   getInfrastructureDocumentSet,
   searchInfrastructureSections,
@@ -226,18 +227,20 @@ function SectionBlocks({ blocks, sections }: { blocks: InfrastructureBlock[]; se
       {blocks.map((block, index) => {
         if (block.type === "paragraph")
           return (
-            <p key={index} className="max-w-4xl text-sm leading-7 text-foreground/90">
-              {block.text}
-            </p>
+            <MarkdownContent
+              key={index}
+              markdown={block.text}
+              className="max-w-4xl text-sm leading-7 text-foreground/90"
+            />
           );
         if (block.type === "heading")
           return block.level === 2 ? (
             <h3 key={index} className="pt-2 text-lg font-semibold">
-              {block.text}
+              <InlineMarkdown text={block.text} />
             </h3>
           ) : (
             <h4 key={index} className="pt-1 font-semibold">
-              {block.text}
+              <InlineMarkdown text={block.text} />
             </h4>
           );
         if (block.type === "callout")
@@ -255,8 +258,10 @@ function SectionBlocks({ blocks, sections }: { blocks: InfrastructureBlock[]; se
                   <Info className="mt-0.5 size-5 shrink-0" />
                 )}
                 <div>
-                  <h3 className="font-semibold">{block.label}</h3>
-                  <p className="mt-1 text-sm leading-6">{block.text}</p>
+                  <h3 className="font-semibold">
+                    <InlineMarkdown text={block.label} />
+                  </h3>
+                  <MarkdownContent markdown={block.text} className="mt-1 text-sm leading-6" />
                 </div>
               </div>
             </aside>
@@ -271,7 +276,7 @@ function SectionBlocks({ blocks, sections }: { blocks: InfrastructureBlock[]; se
                     <tr>
                       {block.headers.map((header, cellIndex) => (
                         <th key={cellIndex} scope="col" className="whitespace-nowrap px-3 py-2.5 font-semibold">
-                          {header}
+                          <InlineMarkdown text={header} />
                         </th>
                       ))}
                     </tr>
@@ -281,7 +286,7 @@ function SectionBlocks({ blocks, sections }: { blocks: InfrastructureBlock[]; se
                       <tr key={row.id ?? rowIndex} id={row.id} className="border-t align-top">
                         {block.headers.map((_, cellIndex) => (
                           <td key={cellIndex} className="max-w-[32rem] px-3 py-2.5 leading-6">
-                            {row.cells[cellIndex] ?? "—"}
+                            <InlineMarkdown text={row.cells[cellIndex] ?? "—"} />
                           </td>
                         ))}
                       </tr>
@@ -304,10 +309,10 @@ function SectionBlocks({ blocks, sections }: { blocks: InfrastructureBlock[]; se
                     <p className="break-words text-sm font-medium">
                       {node.hostAnchor ? (
                         <a className="text-primary underline underline-offset-2" href={`#${node.hostAnchor}`}>
-                          {node.label}
+                          <InlineMarkdown text={node.label} />
                         </a>
                       ) : (
-                        node.label
+                        <InlineMarkdown text={node.label} />
                       )}
                     </p>
                     <ul className="mt-2 space-y-1 text-xs text-muted-foreground">
@@ -316,8 +321,14 @@ function SectionBlocks({ blocks, sections }: { blocks: InfrastructureBlock[]; se
                         .map((edge) => (
                           <li key={`${edge.from}-${edge.to}`}>
                             <span aria-hidden="true">↓ </span>
-                            {edge.label ? `${edge.label}: ` : ""}
-                            {block.nodes.find((item) => item.id === edge.to)?.label ?? edge.to}
+                            {edge.label ? (
+                              <>
+                                <InlineMarkdown text={edge.label} />:{" "}
+                              </>
+                            ) : (
+                              ""
+                            )}
+                            <InlineMarkdown text={block.nodes.find((item) => item.id === edge.to)?.label ?? edge.to} />
                           </li>
                         ))}
                     </ul>
@@ -340,7 +351,7 @@ function SectionBlocks({ blocks, sections }: { blocks: InfrastructureBlock[]; se
                         className="inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-sm text-primary hover:bg-muted"
                         href={`${sectionHref(link.sectionId, "")}${link.anchor ? `#${link.anchor}` : ""}`}
                       >
-                        {link.label}
+                        <InlineMarkdown text={link.label} />
                         <ChevronRight className="size-3.5" />
                       </Link>
                     </li>
