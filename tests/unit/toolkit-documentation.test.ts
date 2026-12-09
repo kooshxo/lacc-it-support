@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { parseToolkitCommandGroups } from "@/lib/toolkit-documentation";
 
@@ -41,6 +42,27 @@ describe("toolkit command documentation", () => {
       category: "Sessions and connections",
     });
     expect(groups.at(-1)?.commands[0].syntax).toBe("`Get-LaccSoftwareInfo [-Name <tool[]>]`");
+  });
+
+  it("parses every command exactly once from the published 1.0.0 reference", () => {
+    const publishedReference = readFileSync(
+      new URL("../fixtures/toolkit-command-reference-v1.0.0.md", import.meta.url),
+      "utf8",
+    );
+    const expectedSyntax = [...publishedReference.matchAll(/^\| `([^`]+)` \|/gm)].map(([, syntax]) => `\`${syntax}\``);
+    const parsed = parseToolkitCommandGroups(publishedReference).flatMap(({ commands }) => commands);
+    const parsedSyntax = parsed.map(({ syntax }) => syntax);
+
+    expect(expectedSyntax).toHaveLength(54);
+    expect(new Set(expectedSyntax).size).toBe(54);
+    expect(parsedSyntax).toHaveLength(54);
+    expect(new Set(parsedSyntax).size).toBe(54);
+    expect(parsedSyntax.toSorted()).toEqual(expectedSyntax.toSorted());
+    expect(
+      parsedSyntax.filter(
+        (syntax) => syntax === "`Get-LaccEnvironmentStatus -Project <project> -Target development|preview|production`",
+      ),
+    ).toHaveLength(1);
   });
 
   it("returns no command groups when the release guide has no command table", () => {

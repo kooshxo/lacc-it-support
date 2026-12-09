@@ -51,10 +51,28 @@ export function parseToolkitCommandGroups(markdown: string): ToolkitCommandGroup
 }
 
 function splitTableRow(line: string) {
-  return line
-    .trim()
-    .replace(/^\|/, "")
-    .replace(/\|$/, "")
-    .split(/(?<!\\)\|/)
-    .map((cell) => cell.trim().replace(/\\\|/g, "|"));
+  const trimmed = line.trim();
+  const row = trimmed.startsWith("|") && trimmed.endsWith("|") ? trimmed.slice(1, -1) : trimmed;
+  const cells: string[] = [];
+  let cell = "";
+  let insideCode = false;
+
+  for (let index = 0; index < row.length; index += 1) {
+    const character = row[index];
+    if (character === "\\" && row[index + 1] === "|") {
+      cell += "|";
+      index += 1;
+    } else if (character === "`") {
+      insideCode = !insideCode;
+      cell += character;
+    } else if (character === "|" && !insideCode) {
+      cells.push(cell.trim());
+      cell = "";
+    } else {
+      cell += character;
+    }
+  }
+
+  cells.push(cell.trim());
+  return cells;
 }
