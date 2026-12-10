@@ -1,13 +1,13 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import type { AttachmentRecord, Employee, HealthCheck, Priority, Role, Ticket, TicketDetail, TicketEvent, TicketMessage, TicketStatus } from "@/lib/domain/models";
+import type { AttachmentRecord, Employee, HealthCheck, Priority, Ticket, TicketDetail, TicketEvent, TicketMessage, TicketStatus } from "@/lib/domain/models";
 import { canCreateMessage, canManageTickets, canReadTicket, employeeVisibleMessages, suggestedPriority } from "@/lib/domain/policy";
 import type { MessageCreateInput, TicketCreateInput, TicketUpdateInput } from "@/lib/domain/schemas";
 import { ticketNumberFromUid } from "@/lib/domain/ticket-number";
+import { canonicalTicketStatus } from "@/lib/domain/ticket-status";
 import { GraphExcelClient, getWorkbookAccessToken } from "./graph-client";
 import { AuthorizationError, ConflictError, NotFoundError, type TicketFilter, type TicketRepository, WorkbookUnavailableError } from "./repository";
 import { requiredTables, tableNames } from "./tables";
-import { markGoogleSheetTicketCompleted } from "@/lib/google-sheets/client";
 
 type Row = { index: number; values: unknown[][] };
 const text = (value: unknown) => value == null ? "" : String(value).trim();
@@ -19,7 +19,7 @@ const legacyColumns = { solved: 10, completedAt: 15, staff: 17, ticketNumber: 18
 function employeeFrom(row: Row): Employee | null {
   const v = row.values[0] ?? [];
   if (!text(v[0]) || !text(v[1])) return null;
-  const role = text(v[5]) as Role;
+  const role = text(v[5]) as Employee["role"];
   return { employeeUid: text(v[0]), email: text(v[1]).toLowerCase(), displayName: text(v[2]), departmentUid: text(v[3]), locationUid: text(v[4]), role: ["EMPLOYEE", "IT_AGENT", "ADMIN"].includes(role) ? role : "EMPLOYEE", active: bool(v[6]) };
 }
 
@@ -96,14 +96,16 @@ export class GraphTicketRepository implements TicketRepository {
       const current = row && ticketFrom(row);
       if (!row || !current) throw new NotFoundError();
       if (current.version !== input.expectedVersion) throw new ConflictError();
-      const changed: Array<["status" | "priority" | "category" | "assigneeUid", string]> = [];
-      if (input.status !== undefined && input.status !== current.status) changed.push(["status", input.status]);
+      const changed: Array<["status" | "priority" | "category", string]> = [];
+      const currentStatus = canonicalTicketStatus(current.status);
+      const nextStatus = input.status ? canonicalTicketStatus(input.status) : currentStatus;
+      const statusChanged = Boolean(input.status && nextStatus !== currentStatus);
+      if (statusChanged) changed.push(["status", nextStatus]);
       if (input.priority !== undefined && input.priority !== current.priority) changed.push(["priority", input.priority]);
       if (input.category !== undefined && input.category !== current.category) changed.push(["category", input.category]);
-      if (input.assigneeUid !== undefined && input.assigneeUid !== current.assigneeUid) changed.push(["assigneeUid", input.assigneeUid]);
       const now = new Date().toISOString();
-      const updated = { ...current, ...Object.fromEntries(changed), status: input.status ?? current.status, priority: input.priority ?? current.priority, updatedAt: now, resolvedAt: input.status === "RESOLVED" ? now : current.resolvedAt, version: current.version + 1 };
-      if (input.status === "RESOLVED" || input.status === "CLOSED") await this.markLegacyIntakeCompleted(client, session, current.ticketNumber, actor.displayName, now);
+      const updated: Ticket = { ...current, ...Object.fromEntries(changed), status: statusChanged ? nextStatus : current.status, priority: input.priority ?? current.priority, completedBy: input.completedBy ?? current.completedBy, resolutionNotes: input.resolutionNotes ?? current.resolutionNotes, updatedAt: now, resolvedAt: statusChanged ? nextStatus === "RESOLVED" ? now : "" : current.resolvedAt, version: current.version + 1 };
+      if (statusChanged && nextStatus === "RESOLVED") await this.markLegacyIntakeCompleted(client, session, current.ticketNumber, input.completedBy?.trim() ?? "", now);
       await client.replaceRow(tableNames.tickets, row.index, ticketCells(updated), session);
       for (const [field, newValue] of changed) await client.addRow(tableNames.events, [randomUUID(), input.operationUid, ticketUid, actor.employeeUid, `${String(field)}Changed`, field, String(current[field]), String(newValue), now], session);
       return updated;
@@ -111,10 +113,6 @@ export class GraphTicketRepository implements TicketRepository {
   }
 
   private async markLegacyIntakeCompleted(client: GraphExcelClient, session: string, ticketNumber: string, staffName: string, completedAt: string) {
-    if (process.env.GOOGLE_SHEETS_SPREADSHEET_ID) {
-      await markGoogleSheetTicketCompleted(ticketNumber, staffName, completedAt);
-      return;
-    }
     const rows = await client.listTableRows(legacyIntakeTable(), session);
     const row = rows.find((candidate) => text(candidate.values[0]?.[legacyColumns.ticketNumber]) === text(ticketNumber));
     if (!row) throw new WorkbookUnavailableError(`The source intake row for ticket ${ticketNumber} could not be found; the ticket was not marked complete.`);

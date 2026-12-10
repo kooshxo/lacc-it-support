@@ -1,16 +1,25 @@
-export const roles = ["EMPLOYEE", "IT_AGENT", "ADMIN"] as const;
+export const roles = ["TECHNICIAN", "ADMIN", "SUPER_ADMIN"] as const;
 export type Role = (typeof roles)[number];
 
-export const ticketStatuses = [
-  "NEW",
-  "ASSIGNED",
-  "IN_PROGRESS",
-  "WAITING_ON_USER",
-  "WAITING_ON_VENDOR",
-  "RESOLVED",
-  "CLOSED",
-] as const;
-export type TicketStatus = (typeof ticketStatuses)[number];
+export function roleFromLegacyAssignment(value: string): Role | null {
+  switch (value.trim().toUpperCase()) {
+    case "IT_AGENT":
+    case "TECHNICIAN":
+      return "TECHNICIAN";
+    case "ADMIN":
+      return "ADMIN";
+    case "SUPER_ADMIN":
+      return "SUPER_ADMIN";
+    default:
+      return null;
+  }
+}
+
+/** Statuses staff may set. Legacy values remain readable for imported records. */
+export const ticketStatuses = ["NEW", "IN_PROGRESS", "RESOLVED"] as const;
+export const legacyTicketStatuses = ["ASSIGNED", "WAITING_ON_USER", "WAITING_ON_VENDOR", "CLOSED"] as const;
+export type EditableTicketStatus = (typeof ticketStatuses)[number];
+export type TicketStatus = EditableTicketStatus | (typeof legacyTicketStatuses)[number];
 
 export const priorities = ["P1", "P2", "P3", "P4"] as const;
 export type Priority = (typeof priorities)[number];
@@ -19,12 +28,13 @@ export const messageTypes = ["EMPLOYEE_REPLY", "PUBLIC_REPLY", "INTERNAL_NOTE"] 
 export type MessageType = (typeof messageTypes)[number];
 
 export interface Employee {
+  applicationUserId?: string;
   employeeUid: string;
   email: string;
   displayName: string;
   departmentUid: string;
   locationUid: string;
-  role: Role;
+  role: Role | "EMPLOYEE" | "IT_AGENT";
   active: boolean;
 }
 
@@ -50,6 +60,10 @@ export interface Ticket {
   createdAt: string;
   updatedAt: string;
   resolvedAt: string;
+  /** Set when an explicitly solved ticket is reopened; preserves older source completion fields. */
+  reopenedAt?: string;
+  /** The person who actually completed the work; never inferred from shared login identity. */
+  completedBy?: string;
   version: number;
   /** Source-of-truth fields; historical staff is not an active assignment. */
   historicalStaff?: string;
@@ -57,6 +71,12 @@ export interface Ticket {
   sourceSolvedValue?: string;
   sourceSolvedDate?: string;
   completionTimestamp?: string;
+  sourceTicketNumber?: string;
+  sourceSpreadsheetRow?: number;
+  /** Google Forms submissions are email-claimed, not identity-verified. */
+  requesterIdentityVerified?: boolean;
+  sourceFormId?: string;
+  sourceFormResponseId?: string;
 }
 
 export interface TicketMessage {
@@ -98,7 +118,7 @@ export interface TicketDetail { ticket: Ticket; messages: TicketMessage[]; event
 
 export interface HealthCheck {
   status: "healthy" | "degraded" | "unconfigured";
-  backend: "graph" | "fixture" | "google";
+  backend: "graph" | "fixture" | "google" | "sql";
   workbookReadable: boolean;
   workbookWritable: boolean;
   schemaVersion: string | null;

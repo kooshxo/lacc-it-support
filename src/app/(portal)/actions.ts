@@ -3,11 +3,14 @@ import { randomUUID } from "node:crypto";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import { requireAgent, requireEmployee } from "@/lib/authz";
-import { messageCreateSchema, ticketCreateSchema, ticketUpdateSchema } from "@/lib/domain/schemas";
+import { ticketCreateSchema, ticketUpdateSchema } from "@/lib/domain/schemas";
+import type { Ticket } from "@/lib/domain/models";
 import { getRepository } from "@/lib/excel";
-import { AuthorizationError, ConflictError, WorkbookUnavailableError } from "@/lib/excel/repository";
+import { AuthorizationError, ConflictError, NotFoundError, WorkbookUnavailableError } from "@/lib/excel/repository";
+import { normalizeCompletedBy } from "@/lib/domain/staff-options";
+import { readGoogleSheetStaffOptions } from "@/lib/google-sheets/staff-options";
 
-export type ActionState = { error?: string; fields?: Record<string, string> };
+export type ActionState = { error?: string; fields?: Record<string, string>; savedVersion?: number; savedTicket?: Pick<Ticket, "status" | "priority" | "completedBy" | "resolutionNotes"> };
 
 export async function createTicketAction(_state: ActionState, formData: FormData): Promise<ActionState> {
   const employee = await requireEmployee();
@@ -18,18 +21,27 @@ export async function createTicketAction(_state: ActionState, formData: FormData
   catch (error) { if (error instanceof WorkbookUnavailableError) return { error: error.message }; throw error; }
 }
 
-export async function addMessageAction(ticketUid: string, ticketNumber: string, _state: ActionState, formData: FormData): Promise<ActionState> {
-  const employee = await requireEmployee();
-  const parsed = messageCreateSchema.safeParse({ operationUid: formData.get("operationUid"), type: formData.get("type"), body: formData.get("body") });
-  if (!parsed.success) return { error: "Write a message before sending." };
-  try { await getRepository().addMessage(ticketUid, parsed.data, employee); revalidatePath(`/requests/${ticketNumber}`); return {}; }
-  catch (error) { if (error instanceof AuthorizationError || error instanceof WorkbookUnavailableError) return { error: error.message }; throw error; }
-}
-
-export async function updateTicketAction(ticketUid: string, ticketNumber: string, expectedVersion: number, _state: ActionState, formData: FormData): Promise<ActionState> {
+export async function updateTicketAction(ticketUid: string, ticketNumber: string, _state: ActionState, formData: FormData): Promise<ActionState> {
   const actor = await requireAgent();
-  const parsed = ticketUpdateSchema.safeParse({ expectedVersion, operationUid: String(formData.get("operationUid") || randomUUID()), status: formData.get("status") || undefined, priority: formData.get("priority") || undefined, category: formData.get("category") || undefined, assigneeUid: formData.get("assigneeUid") ?? undefined, completedBy: formData.get("completedBy") || undefined, resolutionNotes: formData.get("resolutionNotes") || undefined });
-  if (!parsed.success) return { error: "The update contains an invalid value." };
-  try { await getRepository().updateTicket(ticketUid, parsed.data, actor); revalidatePath(`/requests/${ticketNumber}`); revalidatePath("/it"); redirect("/it"); }
-  catch (error) { if (error instanceof ConflictError || error instanceof WorkbookUnavailableError) return { error: error.message }; throw error; }
+  const completedBy = formData.get("completedBy");
+  const resolved = formData.get("resolved") === "on";
+  const currentStatus = String(formData.get("currentStatus") || "NEW");
+  const status = resolved ? "RESOLVED" : currentStatus === "RESOLVED" ? "IN_PROGRESS" : currentStatus;
+  const allowedStaff = process.env.TICKET_BACKEND === "google" ? await readGoogleSheetStaffOptions() : undefined;
+  const normalizedCompletedBy = normalizeCompletedBy(typeof completedBy === "string" ? completedBy : undefined, allowedStaff);
+  const optionalString = (name: string) => { const value = formData.get(name); return typeof value === "string" && value.trim() ? value : undefined; };
+  const parsed = ticketUpdateSchema.safeParse({ expectedVersion: Number(formData.get("expectedVersion")), operationUid: optionalString("operationUid") ?? randomUUID(), status, priority: optionalString("priority"), completedBy: normalizedCompletedBy || undefined, internalNote: optionalString("internalNote") });
+  if (!parsed.success) {
+    return { error: parsed.error.issues.map((issue) => `${String(issue.path[0] ?? "update")}: ${issue.message}`).join("; ") };
+  }
+  if (resolved && !normalizedCompletedBy) return { error: "Select who completed the ticket before marking it resolved." };
+  try {
+    const ticket = await getRepository().updateTicket(ticketUid, parsed.data, actor);
+    revalidatePath(`/requests/${ticketNumber}`);
+    revalidatePath("/it");
+    return { savedVersion: ticket.version, savedTicket: { status: ticket.status, priority: ticket.priority, completedBy: ticket.completedBy ?? "", resolutionNotes: ticket.resolutionNotes ?? "" } };
+  } catch (error) {
+    if (error instanceof AuthorizationError || error instanceof ConflictError || error instanceof NotFoundError || error instanceof WorkbookUnavailableError) return { error: error.message };
+    throw error;
+  }
 }
