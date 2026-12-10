@@ -1,7 +1,10 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only",()=>({}));
-vi.mock("@/lib/config/runtime-safety",()=>({assertSafeSqlConfiguration:vi.fn()}));
+vi.mock("@/lib/config/runtime-safety", () => ({
+  assertSafeSqlConfiguration: vi.fn(),
+  requireVerifiedSqlTls: (connectionString: string) => connectionString,
+}));
 
 import { Pool } from "pg";
 import { readFile } from "node:fs/promises";

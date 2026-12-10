@@ -1,7 +1,7 @@
 import "server-only";
 import { attachDatabasePool } from "@vercel/functions";
 import { Pool } from "pg";
-import { assertSafeSqlConfiguration } from "@/lib/config/runtime-safety";
+import { assertSafeSqlConfiguration, requireVerifiedSqlTls } from "@/lib/config/runtime-safety";
 
 const globalPostgres = globalThis as typeof globalThis & { laccPostgresPool?: Pool };
 
@@ -13,7 +13,11 @@ export function getPool() {
   if (!connectionString) throw new Error("The automation database is not configured.");
   assertSafeSqlConfiguration(connectionString);
   if (!globalPostgres.laccPostgresPool) {
-    const pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 5000 });
+    const pool = new Pool({
+      connectionString: requireVerifiedSqlTls(connectionString),
+      max: 5,
+      connectionTimeoutMillis: 5000,
+    });
     attachDatabasePool(pool);
     globalPostgres.laccPostgresPool = pool;
   }

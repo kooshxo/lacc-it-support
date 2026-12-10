@@ -57,6 +57,7 @@ async function submitMailboxJob() {
 
 describe("automation worker broker", () => {
   beforeAll(async () => {
+    await getPool().query("TRUNCATE automation_jobs CASCADE");
     await getPool().query(
       "INSERT INTO application_users (id, entra_tenant_id, entra_object_id, email, display_name, role) VALUES ($1, $2, $3, $4, $5, 'ADMIN'), ($6, $2, $7, $8, $9, 'SUPER_ADMIN'), ($10, $2, $11, $12, $13, 'TECHNICIAN')",
       [

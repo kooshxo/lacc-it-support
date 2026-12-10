@@ -53,3 +53,13 @@ export function assertSafeSqlConfiguration(connectionString: string) {
   const allowedHosts = environment === "preview" ? previewSqlHosts : productionSqlHosts;
   if (!allowedHosts.has(host)) throw new Error(`${environment === "preview" ? "Preview" : "Production"} SQL storage must use the approved Neon endpoint.`);
 }
+
+export function requireVerifiedSqlTls(connectionString: string) {
+  const parsed = new URL(connectionString);
+  const socketHost = parsed.searchParams.get("host");
+  if (["localhost", "127.0.0.1", "[::1]"].includes(parsed.hostname) || (!parsed.hostname && socketHost?.startsWith("/"))) {
+    return connectionString;
+  }
+  parsed.searchParams.set("sslmode", "verify-full");
+  return parsed.toString();
+}

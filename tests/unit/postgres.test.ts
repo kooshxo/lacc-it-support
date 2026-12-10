@@ -21,7 +21,7 @@ describe("automation database connection", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv(
       "LACCPREVIEW_DATABASE_URL",
-      "postgresql://preview@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb",
+      "postgresql://preview@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb?application_name=preview&sslmode=prefer",
     );
     vi.stubEnv("DATABASE_URL", "");
 
@@ -29,10 +29,23 @@ describe("automation database connection", () => {
     getPool();
 
     expect(poolFactory).toHaveBeenCalledWith({
-      connectionString: "postgresql://preview@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb",
+      connectionString:
+        "postgresql://preview@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb?application_name=preview&sslmode=verify-full",
       max: 5,
       connectionTimeoutMillis: 5000,
     });
+  });
+
+  it("does not require TLS for a permitted local development database", async () => {
+    vi.stubEnv("VERCEL_ENV", "");
+    vi.stubEnv("APP_DATABASE_URL", "postgresql://local@127.0.0.1:5432/lacc_test");
+
+    const { getPool } = await import("@/lib/postgres");
+    getPool();
+
+    expect(poolFactory).toHaveBeenCalledWith(
+      expect.objectContaining({ connectionString: process.env.APP_DATABASE_URL }),
+    );
   });
 
   it("rejects a Production endpoint in Preview before opening a pool", async () => {
@@ -48,13 +61,16 @@ describe("automation database connection", () => {
     vi.stubEnv("VERCEL_ENV", "preview");
     vi.stubEnv(
       "APP_DATABASE_URL",
-      "postgresql://runtime@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb",
+      "postgresql://runtime@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb?sslmode=disable",
     );
     vi.stubEnv("DATABASE_URL", "postgresql://owner@production.example.test/neondb");
     const { getPool } = await import("@/lib/postgres");
     getPool();
     expect(poolFactory).toHaveBeenCalledWith(
-      expect.objectContaining({ connectionString: process.env.APP_DATABASE_URL }),
+      expect.objectContaining({
+        connectionString:
+          "postgresql://runtime@ep-shiny-mode-bbsu0bjo-pooler.c-15.us-east-1.aws.neon.tech/neondb?sslmode=verify-full",
+      }),
     );
   });
 
