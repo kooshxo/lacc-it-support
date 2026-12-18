@@ -46,3 +46,15 @@ Act as the implementation engineer for the authorized local work in this portal 
 ## Current source checkpoint — 2026-12-03
 
 The initial simulation-state paragraphs above are historical. Current source pins an immutable execution mode to each job and matches portal, worker registration, request, and job modes. Simulation remains default. WindowsLab excludes ID Flow and is refused in portal Production; the Windows worker is still Development-only pending real-host validation. Migration `0003_execution_mode.sql` is additive and defaults existing rows to Simulation. Current Windows packaging and real AD/Exchange source boundaries are documented in `docs/automation/windows-lab.md` and the sibling worker's `docs/windows-deployment.md`. No Windows host or ID Flow supported-write interface has been verified. Preserve the unrelated pre-existing Google Sheets changes. Hosted QA requires separate human approval and individually approved lower-role users.
+
+## Cloud engineering standards
+
+Read applicable SKILL.md files before implementation and again for review. Prefer audited repository copies over hosted copies. Use ponytail-kiss and karpathy-guidelines on every change. Inspect existing behavior and callers, define measurable acceptance, and reuse the smallest complete native solution. Remove unrelated complexity from the diff. Preserve validation, permissions, audit history and failure handling.
+
+Use superpowers-debugging to establish cause, superpowers-tdd to reproduce behavior changes with a failing test before fixing, then superpowers-code-review and superpowers-verification. Re-run relevant checks and report commands, results, gaps and exact source. If guidance is missing, report the gap and follow these rules directly. Never weaken tests or enable unreviewed hooks.
+
+Use isolated hosted execution and synthetic fixtures. Keep secrets and private data out of logs and source. Verify target, permissions, overlapping work and automatic deployment rules before any remote write. Historical permissions are not continuing authorization. Require explicit approval for publishing, migrations, deployment or live operations.
+
+Before UI changes, inspect PRODUCT.md and DESIGN.md where present, tokens, components and the rendered baseline. Use impeccable, ui-ux-pro-max, web-design-guidelines and playwright-cli in implementation and review. Preserve brand, use clear type, spacing and native controls, and avoid decorative clutter. Verify before and after with Playwright, Axe and manual checks for keyboard, visible focus, mobile reflow, enlarged text, reduced motion and applicable languages.
+
+Prioritize technician speed and clear ownership. Preserve ticket history and manual inventory records. Keep reconciliation dry-run only and protect public repository contents.

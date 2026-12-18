@@ -1,0 +1,6 @@
+asset_id,asset_tag,manufacturer,model,serial_number,hostname,location,assigned_to,status
+SYN-ASSET-001,SYN-TAG-001,Dell Inc.,OptiPlex 7010,SYN-SERIAL-001,SYN-OFFICE-01,Synthetic First Floor,Synthetic User,Active
+SYN-ASSET-002,SYN-TAG-002,HP,ProDesk 400,SYN-DUP-001,SYN-LAB-02,Synthetic Second Floor,Synthetic User,Active
+SYN-ASSET-003,SYN-TAG-003,HP,ProDesk 400,SYN-DUP-001,SYN-LAB-03,Synthetic Second Floor,Synthetic User,Active
+SYN-ASSET-004,SYN-TAG-004,Lenovo,ThinkCentre M70q,To Be Filled By OEM,SYN-LAB-04,Synthetic Storage,,Spare
+SYN-ASSET-005,SYN-TAG-005,Acer,Veriton,SYN-SERIAL-005,SYN-OLD-05,Synthetic Storage,,Spare

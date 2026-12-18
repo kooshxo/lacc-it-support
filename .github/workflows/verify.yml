@@ -51,4 +51,10 @@ jobs:
           TEST_TICKETS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lacc_ticket_redesign_test
           TEST_AGREEMENTS_DATABASE_URL: postgres://postgres:postgres@localhost:5432/lacc_agreements_test
         run: pnpm test:integration
+      - name: Test synthetic inventory reconciliation
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python3 -m unittest discover -s tools/inventory-reconciliation/tests -v
+          python3 tools/inventory-reconciliation/reconcile.py --inventory tools/inventory-reconciliation/fixtures/inventory.csv --export tools/inventory-reconciliation/fixtures/endpoint.csv
       - run: pnpm audit --audit-level=low
