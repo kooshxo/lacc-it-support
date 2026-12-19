@@ -2,8 +2,10 @@ import { randomUUID } from "node:crypto";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import {
   decideAutomationJob,
+  getMcpAutomationJobStatus,
   getAutomationJobStatus,
   listPendingAutomationJobs,
+  submitMcpOnboardingOperation,
   submitAutomationJob,
 } from "@/lib/automation-jobs";
 import { automationJobRequestSchema, automationOperations } from "@/lib/automation-payload";
@@ -156,6 +158,118 @@ describe("automation job submission", () => {
       first.job.id,
     ]);
     expect(audit.rows.map((row) => row.event_type)).toEqual(["JOB_SUBMITTED"]);
+  });
+
+  it("requires independent approval for MCP submissions and returns sanitized status only to the requester", async () => {
+    const request = automationJobRequestSchema.parse({
+      jobType: "AD_ACCOUNT_CREATE",
+      parameters: {
+        givenName: "Synthetic",
+        surname: "User",
+        displayName: "Synthetic User",
+        samAccountName: "synthetic-user",
+        userPrincipalName: "synthetic.user@example.test",
+        email: "synthetic.user@example.test",
+        department: "Testing",
+        title: "Synthetic",
+      },
+    });
+    const submission = await submitAutomationJob(admin, request, randomUUID(), undefined, {
+      forceIndependentApproval: true,
+      submissionChannel: "MCP_TUNNEL",
+    });
+    if (submission.kind !== "created") throw new Error("Expected an approval-pending job.");
+
+    expect(submission.job.status).toBe("PENDING_APPROVAL");
+    const approval = await getPool().query("SELECT status FROM automation_approvals WHERE job_id = $1", [
+      submission.job.id,
+    ]);
+    expect(approval.rows).toEqual([{ status: "PENDING" }]);
+    const audit = await getPool().query(
+      "SELECT details FROM automation_audit_events WHERE job_id = $1 AND event_type = 'JOB_SUBMITTED'",
+      [submission.job.id],
+    );
+    expect(audit.rows[0]?.details).toMatchObject({ approvalRequired: true, submissionChannel: "MCP_TUNNEL" });
+
+    await getPool().query("UPDATE automation_job_steps SET status = 'FAILED', outcome = $2 WHERE job_id = $1", [
+      submission.job.id,
+      {
+        outcome: "FAILED",
+        errorCode: "DIRECTORY_RESPONSE_UNCONFIRMED",
+        summary: "Private User private@example.test Secret!",
+      },
+    ]);
+    const safe = await getMcpAutomationJobStatus(admin, submission.job.id);
+    expect(safe?.operations[0]).toMatchObject({
+      operation: "AD_ACCOUNT_CREATE",
+      result: "FAILED",
+      failureCode: "DIRECTORY_RESPONSE_UNCONFIRMED",
+    });
+    expect(JSON.stringify(safe)).not.toContain("private@example.test");
+    expect(JSON.stringify(safe)).not.toContain("Secret!");
+    await expect(getMcpAutomationJobStatus(superAdmin, submission.job.id)).resolves.toBeNull();
+  });
+
+  it("rejects a portal-only idempotency collision and hides portal-only jobs from MCP status", async () => {
+    const sourceId = randomUUID();
+    const email = "synthetic.collision@example.test";
+    await getPool().query(
+      "INSERT INTO it_onboarding_requests (id, first_name, last_name, start_date, main_contact_email, requested_by) VALUES ($1, 'Synthetic', 'Collision', '2026-12-01', $2, $3)",
+      [sourceId, email, admin.email],
+    );
+    const request = automationJobRequestSchema.parse({
+      jobType: "AD_ACCOUNT_CREATE",
+      parameters: {
+        givenName: "Synthetic",
+        surname: "Collision",
+        displayName: "Synthetic Collision",
+        samAccountName: "synthetic-collision",
+        userPrincipalName: email,
+        email,
+        department: "Testing",
+        title: "Synthetic",
+      },
+    });
+    const idempotencyKey = `mcp-onboarding-ad_account_create-${sourceId}`;
+    const portalJob = await submitAutomationJob(admin, request, idempotencyKey);
+    if (portalJob.kind !== "created") throw new Error("Expected a portal-only job.");
+
+    await expect(getMcpAutomationJobStatus(admin, portalJob.job.id)).resolves.toBeNull();
+    await expect(
+      submitAutomationJob(admin, request, idempotencyKey, undefined, {
+        forceIndependentApproval: true,
+        mcpOnboardingRequestId: sourceId,
+        submissionChannel: "MCP_TUNNEL",
+        sourceOnboardingRequestId: sourceId,
+      }),
+    ).resolves.toEqual({ kind: "conflict" });
+  });
+
+  it("replays an MCP onboarding operation without creating a second job", async () => {
+    const sourceId = randomUUID();
+    await getPool().query(
+      "INSERT INTO it_onboarding_requests (id, first_name, last_name, start_date, main_contact_email, requested_by) VALUES ($1, 'Synthetic', 'Replay', '2026-12-01', 'synthetic.replay@example.test', $2)",
+      [sourceId, admin.email],
+    );
+    const input = {
+      onboardingRequestId: sourceId,
+      operation: "AD_ACCOUNT_CREATE" as const,
+      samAccountName: "synthetic-replay",
+      department: "Testing",
+      title: "Synthetic",
+    };
+
+    const first = await submitMcpOnboardingOperation(admin, input);
+    if (first.kind !== "created") throw new Error("Expected an approval-pending MCP job.");
+    const replay = await submitMcpOnboardingOperation(admin, input);
+
+    expect(first.job.status).toBe("PENDING_APPROVAL");
+    expect(replay).toMatchObject({ kind: "replayed", job: { id: first.job.id, status: "PENDING_APPROVAL" } });
+    const count = await getPool().query(
+      "SELECT COUNT(*)::int AS count FROM automation_jobs WHERE requester_id = $1 AND idempotency_key = $2",
+      [adminId, `mcp-onboarding-ad_account_create-${sourceId}`],
+    );
+    expect(count.rows[0]?.count).toBe(1);
   });
 
   it("rejects changed payloads for an existing key and blocks technicians", async () => {

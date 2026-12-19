@@ -2,7 +2,13 @@ import "server-only";
 import { canSubmitAutomationOperations, requiresIndependentApproval } from "@/lib/domain/automation-authorization";
 import type { Employee } from "@/lib/domain/models";
 import { hashAutomationJob } from "./automation-job-hash";
-import { automationOperations, isSupportedAutomationJobType, type AutomationJobRequest } from "./automation-payload";
+import {
+  automationJobRequestSchema,
+  automationOperations,
+  isSupportedAutomationJobType,
+  type AutomationJobRequest,
+} from "./automation-payload";
+import { sanitizeMcpAutomationStatus, type McpAutomationJobStatus, type McpOperationRequest } from "./automation-mcp";
 import { getPool } from "./postgres";
 
 interface JobRow {
@@ -45,6 +51,20 @@ export interface PendingAutomationJob extends AutomationJobStatus {
 export type SubmitAutomationJobResult =
   { kind: "created" | "replayed"; job: AutomationJobStatus } | { kind: "conflict" } | { kind: "forbidden" };
 
+export interface AutomationJobSubmissionOptions {
+  forceIndependentApproval?: boolean;
+  mcpOnboardingRequestId?: string;
+  submissionChannel?: "PORTAL" | "MCP_TUNNEL";
+  sourceOnboardingRequestId?: string;
+}
+
+export type SubmitMcpOnboardingOperationResult =
+  | { kind: "created"; job: AutomationJobStatus }
+  | { kind: "replayed"; job: AutomationJobStatus }
+  | { kind: "conflict" }
+  | { kind: "forbidden" }
+  | { kind: "not-found" };
+
 export type DecideAutomationJobResult =
   | { kind: "decided"; job: AutomationJobStatus }
   | { kind: "not-found" }
@@ -86,6 +106,7 @@ export async function submitAutomationJob(
   request: AutomationJobRequest,
   idempotencyKey: string,
   sourceOnboardingRequestId?: string,
+  options: AutomationJobSubmissionOptions = {},
 ): Promise<SubmitAutomationJobResult> {
   const operations = automationOperations(request);
   if (
@@ -110,6 +131,7 @@ export async function submitAutomationJob(
   )
     return { kind: "forbidden" };
   const approvalRequired =
+    options.forceIndependentApproval === true ||
     executionMode === "WindowsLab" ||
     operations.some((operation) =>
       requiresIndependentApproval(actor.role as "TECHNICIAN" | "ADMIN" | "SUPER_ADMIN", operation),
@@ -144,6 +166,14 @@ export async function submitAutomationJob(
         await client.query("ROLLBACK");
         return { kind: "conflict" };
       }
+      const priorMcpOperation = await client.query<{ id: string }>(
+        "SELECT j.id FROM automation_jobs j JOIN automation_audit_events e ON e.job_id = j.id WHERE e.event_type = 'JOB_SUBMITTED' AND e.details ->> 'submissionChannel' = 'MCP_TUNNEL' AND e.details ->> 'sourceOnboardingRequestId' = $1 AND j.job_type IN ('AD_ACCOUNT_CREATE', 'IDFLOW_CARDHOLDER_CREATE') LIMIT 1",
+        [sourceOnboardingRequestId],
+      );
+      if (priorMcpOperation.rows[0]) {
+        await client.query("ROLLBACK");
+        return { kind: "conflict" };
+      }
       if (record.automation_job_id) {
         const linked = await client.query<{ requester_id: string; idempotency_key: string }>(
           "SELECT requester_id, idempotency_key FROM automation_jobs WHERE id = $1",
@@ -154,6 +184,45 @@ export async function submitAutomationJob(
           await client.query("ROLLBACK");
           return { kind: "conflict" };
         }
+      }
+    }
+    if (options.mcpOnboardingRequestId) {
+      const source = await client.query<{
+        first_name: string;
+        last_name: string;
+        main_contact_email: string;
+        automation_job_id: string | null;
+      }>(
+        "SELECT first_name, last_name, main_contact_email, automation_job_id FROM it_onboarding_requests WHERE id = $1 FOR UPDATE",
+        [options.mcpOnboardingRequestId],
+      );
+      const record = source.rows[0];
+      const sourceEmail = record?.main_contact_email.trim().toLowerCase();
+      const identityMatches =
+        request.jobType === "AD_ACCOUNT_CREATE"
+          ? request.parameters.givenName === record?.first_name.trim() &&
+            request.parameters.surname === record?.last_name.trim() &&
+            request.parameters.email === sourceEmail &&
+            request.parameters.userPrincipalName === sourceEmail
+          : request.jobType === "IDFLOW_CARDHOLDER_CREATE"
+            ? request.parameters.staffName === `${record?.first_name.trim()} ${record?.last_name.trim()}`
+            : false;
+      if (!record || record.automation_job_id || !identityMatches) {
+        await client.query("ROLLBACK");
+        return { kind: "conflict" };
+      }
+
+      const priorOperation = await client.query<{ requester_id: string; idempotency_key: string }>(
+        "SELECT j.requester_id, j.idempotency_key FROM automation_jobs j JOIN automation_audit_events e ON e.job_id = j.id WHERE e.event_type = 'JOB_SUBMITTED' AND e.details ->> 'submissionChannel' = 'MCP_TUNNEL' AND e.details ->> 'sourceOnboardingRequestId' = $1 AND j.job_type = $2 LIMIT 1",
+        [options.mcpOnboardingRequestId, request.jobType],
+      );
+      const existing = priorOperation.rows[0];
+      if (
+        existing &&
+        (existing.requester_id !== actor.applicationUserId || existing.idempotency_key !== idempotencyKey)
+      ) {
+        await client.query("ROLLBACK");
+        return { kind: "conflict" };
       }
     }
     const inserted = await client.query<JobRow>(
@@ -177,20 +246,46 @@ export async function submitAutomationJob(
       );
       const job = existing.rows[0];
       if (!job) throw new Error("The idempotent automation job could not be read after conflict.");
-      await client.query("COMMIT");
       if (
         job.job_type !== request.jobType ||
         job.payload_sha256 !== payloadHash ||
         job.execution_mode !== executionMode
-      )
+      ) {
+        await client.query("ROLLBACK");
         return { kind: "conflict" };
+      }
       if (sourceOnboardingRequestId) {
         const linked = await client.query<{ id: string }>(
           "SELECT id FROM it_onboarding_requests WHERE automation_job_id = $1",
           [job.id],
         );
-        if (linked.rows[0]?.id !== sourceOnboardingRequestId) return { kind: "conflict" };
+        if (linked.rows[0]?.id !== sourceOnboardingRequestId) {
+          await client.query("ROLLBACK");
+          return { kind: "conflict" };
+        }
       }
+      if (options.submissionChannel === "MCP_TUNNEL" && options.forceIndependentApproval === true) {
+        const provenance = await client.query<{
+          approval_required: boolean;
+          approval_job_id: string | null;
+          submission_channel: string | null;
+          source_request_id: string | null;
+        }>(
+          "SELECT jobs.approval_required, approvals.job_id AS approval_job_id, events.details ->> 'submissionChannel' AS submission_channel, events.details ->> 'sourceOnboardingRequestId' AS source_request_id FROM automation_jobs jobs LEFT JOIN automation_approvals approvals ON approvals.job_id = jobs.id LEFT JOIN automation_audit_events events ON events.job_id = jobs.id AND events.event_type = 'JOB_SUBMITTED' WHERE jobs.id = $1",
+          [job.id],
+        );
+        const receipt = provenance.rows[0];
+        if (
+          !receipt?.approval_required ||
+          !receipt.approval_job_id ||
+          receipt.submission_channel !== "MCP_TUNNEL" ||
+          receipt.source_request_id !== options.mcpOnboardingRequestId
+        ) {
+          await client.query("ROLLBACK");
+          return { kind: "conflict" };
+        }
+      }
+      await client.query("COMMIT");
       return { kind: "replayed", job: toJobStatus(job) };
     }
 
@@ -222,6 +317,10 @@ export async function submitAutomationJob(
           executionMode,
           approvalRequired,
           authorizedRole: actor.role,
+          ...(options.submissionChannel ? { submissionChannel: options.submissionChannel } : {}),
+          ...(options.sourceOnboardingRequestId
+            ? { sourceOnboardingRequestId: options.sourceOnboardingRequestId }
+            : {}),
         },
       ],
     );
@@ -233,6 +332,59 @@ export async function submitAutomationJob(
   } finally {
     client.release();
   }
+}
+
+export async function submitMcpOnboardingOperation(
+  actor: Employee,
+  input: McpOperationRequest,
+): Promise<SubmitMcpOnboardingOperationResult> {
+  if (!actor.applicationUserId || (actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN"))
+    return { kind: "forbidden" };
+
+  const source = await getPool().query<{
+    first_name: string;
+    last_name: string;
+    main_contact_email: string;
+    automation_job_id: string | null;
+  }>("SELECT first_name, last_name, main_contact_email, automation_job_id FROM it_onboarding_requests WHERE id = $1", [
+    input.onboardingRequestId,
+  ]);
+  const onboarding = source.rows[0];
+  if (!onboarding) return { kind: "not-found" };
+  if (onboarding.automation_job_id) return { kind: "conflict" };
+
+  const givenName = onboarding.first_name.trim();
+  const surname = onboarding.last_name.trim();
+  const email = onboarding.main_contact_email.trim().toLowerCase();
+  const jobRequest =
+    input.operation === "AD_ACCOUNT_CREATE"
+      ? {
+          jobType: "AD_ACCOUNT_CREATE" as const,
+          parameters: {
+            givenName,
+            surname,
+            displayName: `${givenName} ${surname}`,
+            samAccountName: input.samAccountName,
+            userPrincipalName: email,
+            email,
+            department: input.department,
+            title: input.title,
+          },
+        }
+      : {
+          jobType: "IDFLOW_CARDHOLDER_CREATE" as const,
+          parameters: { staffName: `${givenName} ${surname}`, department: input.department, title: input.title },
+        };
+  const parsed = automationJobRequestSchema.safeParse(jobRequest);
+  if (!parsed.success) return { kind: "conflict" };
+
+  const idempotencyKey = `mcp-onboarding-${input.operation.toLowerCase()}-${input.onboardingRequestId}`;
+  return submitAutomationJob(actor, parsed.data, idempotencyKey, undefined, {
+    forceIndependentApproval: true,
+    mcpOnboardingRequestId: input.onboardingRequestId,
+    submissionChannel: "MCP_TUNNEL",
+    sourceOnboardingRequestId: input.onboardingRequestId,
+  });
 }
 
 export async function getAutomationJobStatus(actor: Employee, jobId: string): Promise<AutomationJobStatus | null> {
@@ -263,6 +415,47 @@ export async function getAutomationJobStatus(actor: Employee, jobId: string): Pr
       updatedAt: step.updated_at.toISOString(),
     })),
   };
+}
+
+export async function getMcpAutomationJobStatus(
+  actor: Employee,
+  jobId: string,
+): Promise<McpAutomationJobStatus | null> {
+  if (!actor.applicationUserId || (actor.role !== "ADMIN" && actor.role !== "SUPER_ADMIN")) return null;
+
+  const client = await getPool().connect();
+  try {
+    await client.query("BEGIN ISOLATION LEVEL REPEATABLE READ");
+    const result = await client.query<JobRow>(
+      "SELECT jobs.id, jobs.job_type, jobs.status, jobs.payload_sha256, jobs.attempt_count, jobs.created_at, jobs.execution_mode FROM automation_jobs jobs WHERE jobs.id = $1 AND jobs.requester_id = $2 AND EXISTS (SELECT 1 FROM automation_audit_events events WHERE events.job_id = jobs.id AND events.event_type = 'JOB_SUBMITTED' AND events.details ->> 'submissionChannel' = 'MCP_TUNNEL')",
+      [jobId, actor.applicationUserId],
+    );
+    const job = result.rows[0];
+    if (!job) {
+      await client.query("ROLLBACK");
+      return null;
+    }
+    const steps = await client.query<AutomationOperationResult>(
+      'SELECT step_key AS "stepKey", status, attempt_count AS "attemptCount", outcome, updated_at AS "updatedAt" FROM automation_job_steps WHERE job_id = $1 ORDER BY step_key',
+      [jobId],
+    );
+    await client.query(
+      "INSERT INTO automation_audit_events (job_id, actor_id, event_type, details) VALUES ($1, $2, 'MCP_STATUS_READ', $3)",
+      [jobId, actor.applicationUserId, { jobType: job.job_type, submissionChannel: "MCP_TUNNEL" }],
+    );
+    await client.query("COMMIT");
+    return sanitizeMcpAutomationStatus({
+      ...toJobStatus(job),
+      operationResults: steps.rows.map((step) => ({
+        ...step,
+      })),
+    });
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 export async function listPendingAutomationJobs(actor: Employee): Promise<PendingAutomationJob[] | null> {

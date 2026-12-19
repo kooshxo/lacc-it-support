@@ -42,3 +42,11 @@ export async function getApplicationUserByGoogleSubject(subject: string): Promis
   );
   return employeeFrom(result.rows[0]);
 }
+
+export async function getApplicationUserById(id: string): Promise<Employee | null> {
+  const result = await getPool().query<ApplicationUserRow>(
+    "SELECT id, email, display_name, legacy_employee_uid, department_uid, location_uid, role FROM application_users WHERE id = $1 AND active = true",
+    [id],
+  );
+  return employeeFrom(result.rows[0]);
+}

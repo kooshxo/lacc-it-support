@@ -46,6 +46,17 @@ For hosted application traffic, the intended configuration is a pooled Neon `DAT
 - `AUTH_SECRET` — Auth.js session encryption secret.
 - `AUTOMATION_UPN_SUFFIX` — non-secret DNS suffix used only to suggest the onboarding UPN. Set it only after the directory administrator confirms the current suffix. If unset, the UPN field stays blank and requires an explicitly approved value; do not guess from the work-email domain.
 
+### MCP service route (Preview only, disabled by default)
+
+Enable this only after an authorized administrator reviews `docs/tunnel/ADMIN-SETUP.md` and confirms the selected environment is the protected LACC automation Preview deployment and its isolated database. Configure these variables in Preview only:
+
+- `AUTOMATION_MCP_ENABLED=true`
+- `AUTOMATION_MCP_REQUESTER_ID` — UUID of the existing active ADMIN or SUPER_ADMIN who is accountable for MCP-submitted requests.
+- `AUTOMATION_MCP_TOKEN_SHA256` — lowercase SHA-256 digest of a random 32-byte URL-safe bearer token. Do not place the raw token in Vercel.
+- `AUTOMATION_MCP_TOKEN_EXPIRES_AT` — UTC ISO timestamp within 90 days. Rotate the token and digest before expiry.
+
+The LACC04 adapter separately stores the raw service token and a dedicated Preview deployment-protection bypass token using Windows DPAPI. It must call only a protected `lacc-it-support-git-…-gaiasystems.vercel.app` branch Preview; the adapter rejects Production and other hosts. Never configure these MCP values in Production or use a Production bypass token. The service actor is refreshed from `application_users` on each request, its active role is checked each time, every submission is forced pending independent Super Admin approval, and no MCP approval endpoint exists. Rotation is performed by updating the Preview digest/expiry and re-protecting the LACC04 token through the approved administrator procedure.
+
 Individual Google and Entra sign-ins require a matching active `application_users` row. Google uses its stable OIDC subject; Entra uses the tenant/object-ID pair. The shared Credentials account remains available for legacy ticketing and has no automation role mapping. No production values are provided. A tenant administrator must verify the application registration, callback URL, allowed account type, secret lifecycle, and authorized object IDs before enabling Entra.
 
 ### Entra setup for the isolated Preview branch
