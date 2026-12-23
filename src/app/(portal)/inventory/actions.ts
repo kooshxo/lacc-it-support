@@ -7,10 +7,11 @@ import { createAsset,createInventoryIssue,mutateAsset,resolveInventoryIssue } fr
 import { ConflictError } from '@/lib/excel/repository';
 import { createAgreementForCurrentAssignment, isAgreementStorageReady, revokePendingAgreement, updateAgreementTracking } from '@/lib/sql/agreements';
 import { isElectronicAgreementWorkflowEnabled } from '@/lib/sql/agreement-state';
+import { isInventorySqlEnabled } from '@/lib/inventory/config';
 const text=z.string().trim().max(8000);
 const fields=z.object({category:text,manufacturer:text,model:text,serial_number:text,phone_number:text,service_tag:text,inventory_number:text,device_hostname:text,department:text,building:text,room:text,usage_location:text,condition:text,description:text,accessories:text,notes:text,inventory_date:z.union([z.literal(''),z.iso.date()]),purchase_date:z.union([z.literal(''),z.iso.date()]),warranty_expiration:z.union([z.literal(''),z.iso.date()]),purchase_cost:z.union([z.literal(''),z.coerce.number().nonnegative().finite()]),forticlient_installed:z.union([z.literal(''),z.literal('0'),z.literal('1')]).transform(value=>value===''?'':Number(value)),retirement_reason:text});
 export async function inventoryAction(form:FormData){
- const actor=await requireAgent();if(process.env.DATA_BACKEND!=='sql')throw new Error('SQL inventory is not enabled.');
+ const actor=await requireAgent();if(!isInventorySqlEnabled())throw new Error('SQL inventory is not enabled.');
  const raw=Object.fromEntries(form),operation=z.enum(['create','save','assign','return','retire','create_agreement','mark_printed','mark_handed_off','revoke_agreement','issue','resolve_issue']).parse(raw.operation);raw.acknowledgement_required??='';raw.agreement_signed??='';raw.agreement_signed_date??='';raw.agreement_notes??='';
  let id=String(raw.id||''),target='/inventory';
  try{

@@ -2,12 +2,13 @@ import { requireAgent } from "@/lib/authz";
 import { isAgreementStorageReady, listAgreementForms } from "@/lib/sql/agreements";
 import { AgreementTable } from "@/components/agreement-table";
 import { AgreementLinkResult } from "@/components/agreement-link-result";
+import { isInventorySqlEnabled } from '@/lib/inventory/config';
 
 export const metadata={title:"Equipment agreements | LACC IT Support",robots:{index:false,follow:false}};
 
 export default async function AgreementsPage({searchParams}:{searchParams:Promise<{saved?:string}>}){
   await requireAgent();
-  if(process.env.DATA_BACKEND!=="sql")return <section className="rounded-lg border bg-card p-5"><h1 className="text-2xl font-semibold">Equipment agreements unavailable</h1><p className="mt-2 text-muted-foreground">Agreement tracking requires the SQL inventory service.</p></section>;
+  if(!isInventorySqlEnabled())return <section className="rounded-lg border bg-card p-5"><h1 className="text-2xl font-semibold">Equipment agreements unavailable</h1><p className="mt-2 text-muted-foreground">Agreement tracking requires the SQL inventory service.</p></section>;
   if(!await isAgreementStorageReady())return <section className="mx-auto max-w-3xl rounded-lg border bg-card p-5"><p className="text-sm font-semibold text-primary">Inventory / Agreements</p><h1 className="mt-1 text-2xl font-semibold">Equipment agreements are not configured</h1><p className="mt-2 text-muted-foreground">This SQL database does not have the required agreement storage yet. No agreement controls are available.</p></section>;
   const [rows,params]=await Promise.all([listAgreementForms(),searchParams]);
   const counts={waiting:rows.filter(row=>row.status==="PENDING"&&!row.is_expired&&!row.revoked_at).length,completed:rows.filter(row=>row.status==="COMPLETED").length,legacy:rows.filter(row=>row.status==="SIGNED"||row.status==="PRINTED"||row.status==="HANDED_OFF").length};

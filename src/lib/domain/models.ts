@@ -16,8 +16,8 @@ export function roleFromLegacyAssignment(value: string): Role | null {
 }
 
 /** Statuses staff may set. Legacy values remain readable for imported records. */
-export const ticketStatuses = ["NEW", "IN_PROGRESS", "RESOLVED"] as const;
-export const legacyTicketStatuses = ["ASSIGNED", "WAITING_ON_USER", "WAITING_ON_VENDOR", "CLOSED"] as const;
+export const ticketStatuses = ["NEW", "RESOLVED"] as const;
+export const legacyTicketStatuses = ["IN_PROGRESS", "ASSIGNED", "WAITING_ON_USER", "WAITING_ON_VENDOR", "CLOSED"] as const;
 export type EditableTicketStatus = (typeof ticketStatuses)[number];
 export type TicketStatus = EditableTicketStatus | (typeof legacyTicketStatuses)[number];
 
@@ -77,6 +77,13 @@ export interface Ticket {
   requesterIdentityVerified?: boolean;
   sourceFormId?: string;
   sourceFormResponseId?: string;
+  /** Employee-entered values read from the source submission, kept separate from workflow metadata. */
+  submittedFields?: Array<{
+    label: string;
+    value: string;
+    section: "contact" | "location" | "request" | "other";
+    link?: "tel" | "mailto";
+  }>;
 }
 
 export interface TicketMessage {

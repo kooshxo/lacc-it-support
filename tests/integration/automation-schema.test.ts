@@ -177,24 +177,37 @@ describe("automation PostgreSQL constraints", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("allows the WindowsLab cardholder capability while rejecting badge printing", async () => {
+  it("allows only the AD capability for WindowsLab workers", async () => {
     await pool.query(
-      "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['IDFLOW_CARDHOLDER_CREATE'], 'WindowsLab')",
-      [`idflow-${randomUUID()}`, randomUUID().replaceAll("-", "").padEnd(64, "a")],
+      "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['AD_ACCOUNT_CREATE'], 'WindowsLab')",
+      [`ad-${randomUUID()}`, randomUUID().replaceAll("-", "").padEnd(64, "a")],
     );
     await expect(
       pool.query(
-        "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['IDFLOW_BADGE_PRINT'], 'WindowsLab')",
-        [`print-${randomUUID()}`, randomUUID().replaceAll("-", "").padEnd(64, "b")],
+        "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['AD_ACCOUNT_CREATE', 'EXCHANGE_MAILBOX_ENABLE'], 'WindowsLab')",
+        [`exchange-${randomUUID()}`, randomUUID().replaceAll("-", "").padEnd(64, "b")],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+    await expect(
+      pool.query(
+        "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1, $2, ARRAY['IDFLOW_CARDHOLDER_CREATE'], 'WindowsLab')",
+        [`idflow-${randomUUID()}`, randomUUID().replaceAll("-", "").padEnd(64, "c")],
       ),
     ).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("requires independent approval metadata for WindowsLab AD and cardholder jobs", async () => {
+  it("requires independent approval for WindowsLab AD and rejects every non-AD job", async () => {
     await expect(
       pool.query(
         "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('IDFLOW_CARDHOLDER_CREATE', 'QUEUED', $1, $2, $3, $4, 'WindowsLab', false)",
         [requesterId, randomUUID(), { staffName: "Synthetic", department: "Test", title: "Fixture" }, "f".repeat(64)],
+      ),
+    ).rejects.toMatchObject({ code: "23514" });
+
+    await expect(
+      pool.query(
+        "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('IDFLOW_CARDHOLDER_CREATE', 'PENDING_APPROVAL', $1, $2, $3, $4, 'WindowsLab', true)",
+        [requesterId, randomUUID(), { staffName: "Synthetic", department: "Test", title: "Fixture" }, "d".repeat(64)],
       ),
     ).rejects.toMatchObject({ code: "23514" });
 

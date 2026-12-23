@@ -1,0 +1,30 @@
+.codeBlock pre {
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+
+.codeBlock code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.codeBlock :global(.hljs-keyword),
+.codeBlock :global(.hljs-built_in) {
+  color: #c4b5fd;
+}
+
+.codeBlock :global(.hljs-string) {
+  color: #86efac;
+}
+
+.codeBlock :global(.hljs-variable) {
+  color: #7dd3fc;
+}
+
+.codeBlock :global(.hljs-attribute) {
+  color: #fcd34d;
+}
+
+.codeBlock :global(.hljs-comment) {
+  color: #94a3b8;
+  font-style: italic;
+}

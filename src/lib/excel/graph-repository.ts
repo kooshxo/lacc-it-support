@@ -5,6 +5,7 @@ import { canCreateMessage, canManageTickets, canReadTicket, employeeVisibleMessa
 import type { MessageCreateInput, TicketCreateInput, TicketUpdateInput } from "@/lib/domain/schemas";
 import { ticketNumberFromUid } from "@/lib/domain/ticket-number";
 import { canonicalTicketStatus } from "@/lib/domain/ticket-status";
+import { submittedWithinLast14Days } from "@/lib/domain/ticket-date";
 import { GraphExcelClient, getWorkbookAccessToken } from "./graph-client";
 import { AuthorizationError, ConflictError, NotFoundError, type TicketFilter, type TicketRepository, WorkbookUnavailableError } from "./repository";
 import { requiredTables, tableNames } from "./tables";
@@ -51,7 +52,7 @@ export class GraphTicketRepository implements TicketRepository {
 
   async listTickets(filter: TicketFilter = {}) {
     return this.withSession(async (client, session) => {
-      let tickets = (await client.listTableRows(tableNames.tickets, session)).map(ticketFrom).filter((item): item is Ticket => Boolean(item));
+      let tickets = (await client.listTableRows(tableNames.tickets, session)).map(ticketFrom).filter((item): item is Ticket => item !== null && submittedWithinLast14Days(item.createdAt));
       if (filter.requesterUid) tickets = tickets.filter((t) => t.requesterUid === filter.requesterUid);
       if (filter.status) tickets = tickets.filter((t) => t.status === filter.status);
       if (filter.assigneeUid) tickets = tickets.filter((t) => t.assigneeUid === filter.assigneeUid);
@@ -63,7 +64,7 @@ export class GraphTicketRepository implements TicketRepository {
   async getTicketByNumber(ticketNumber: string, actor: Employee): Promise<TicketDetail | null> {
     return this.withSession(async (client, session) => {
       const ticket = (await client.listTableRows(tableNames.tickets, session)).map(ticketFrom).find((item) => item?.ticketNumber === ticketNumber);
-      if (!ticket) return null;
+      if (!ticket || !submittedWithinLast14Days(ticket.createdAt)) return null;
       if (!canReadTicket(actor, ticket)) throw new AuthorizationError();
       const messages = (await client.listTableRows(tableNames.messages, session)).map(messageFrom).filter((item): item is TicketMessage => item !== null && item.ticketUid === ticket.ticketUid);
       const events = (await client.listTableRows(tableNames.events, session)).map(eventFrom).filter((item): item is TicketEvent => item !== null && item.ticketUid === ticket.ticketUid);

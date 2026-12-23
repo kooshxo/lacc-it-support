@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
 import { requireAgent } from "@/lib/authz";
 import { getSignedAgreementPdf } from "@/lib/sql/agreements";
+import { isInventorySqlEnabled } from '@/lib/inventory/config';
 
 export async function GET(_request:Request,{params}:{params:Promise<{agreementId:string}>}){
   await requireAgent();
-  if(process.env.DATA_BACKEND!=="sql")return NextResponse.json({error:"Not found"},{status:404});
+  if(!isInventorySqlEnabled())return NextResponse.json({error:"Not found"},{status:404});
   const {agreementId}=await params;
   const pdf=await getSignedAgreementPdf(agreementId);
   if(!pdf)return NextResponse.json({error:"Not found"},{status:404,headers:{"Cache-Control":"private, no-store"}});

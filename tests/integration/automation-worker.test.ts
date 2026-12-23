@@ -96,19 +96,25 @@ describe("automation worker broker", () => {
     const liveId = `lab-${randomUUID()}`;
     const token = `lab-token-${randomUUID()}-${randomUUID()}`;
     await getPool().query(
-      "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1,$2,ARRAY['EXCHANGE_MAILBOX_ENABLE'],'WindowsLab')",
+      "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1,$2,ARRAY['AD_ACCOUNT_CREATE'],'WindowsLab')",
       [liveId, createHash("sha256").update(token).digest("hex")],
     );
     const live = await authenticateAutomationWorker(token);
     expect(live).toMatchObject({ executionMode: "WindowsLab" });
     vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
     try {
-      await expect(claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab")).resolves.toBeNull();
+      await expect(claimNextAutomationJob(live!, ["AD_ACCOUNT_CREATE"], "WindowsLab")).resolves.toBeNull();
       await expect(submitMailboxJob()).rejects.toThrow("Expected a new job.");
       const simulatedWorker = await authenticateAutomationWorker(exchangeToken);
       await expect(claimNextAutomationJob(simulatedWorker!)).resolves.toBeNull();
+      await expect(
+        getPool().query(
+          "INSERT INTO automation_workers (worker_id, token_sha256, capabilities, execution_mode) VALUES ($1,$2,ARRAY['EXCHANGE_MAILBOX_ENABLE'],'WindowsLab')",
+          [`blocked-${randomUUID()}`, createHash("sha256").update(`blocked-${randomUUID()}`).digest("hex")],
+        ),
+      ).rejects.toMatchObject({ code: "23514" });
       vi.stubEnv("VERCEL_ENV", "production");
-      await expect(claimNextAutomationJob(live!, ["EXCHANGE_MAILBOX_ENABLE"], "WindowsLab")).resolves.toBeNull();
+      await expect(claimNextAutomationJob(live!, ["AD_ACCOUNT_CREATE"], "WindowsLab")).resolves.toBeNull();
     } finally {
       vi.unstubAllEnvs();
       const simulatedWorker = await authenticateAutomationWorker(exchangeToken);

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
 import { getAgreementByToken, isPublicAgreementAccessible } from "@/lib/sql/agreements";
 import { isElectronicAgreementWorkflowEnabled, isValidAgreementToken } from "@/lib/sql/agreement-state";
+import { isInventorySqlEnabled } from '@/lib/inventory/config';
 
 const headers={"Cache-Control":"private, no-store, max-age=0","Referrer-Policy":"no-referrer","X-Robots-Tag":"noindex, nofollow, noarchive"};
 
 export async function POST(request:Request){
-  if(process.env.DATA_BACKEND!=="sql")return NextResponse.json({error:"This agreement link is unavailable. Contact LACC IT for help."},{status:404,headers});
+  if(!isInventorySqlEnabled())return NextResponse.json({error:"This agreement link is unavailable. Contact LACC IT for help."},{status:404,headers});
   const origin=request.headers.get("origin");
   if(origin&&origin!==new URL(request.url).origin)return NextResponse.json({error:"This request could not be verified."},{status:403,headers});
   const length=Number(request.headers.get("content-length")||0);

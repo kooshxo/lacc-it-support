@@ -120,14 +120,9 @@ export async function submitAutomationJob(
   const executionMode = process.env.AUTOMATION_EXECUTION_MODE ?? "Simulation";
   if (executionMode !== "Simulation" && executionMode !== "WindowsLab")
     throw new Error("Invalid automation execution mode.");
-  const windowsLabCardholderRequest = executionMode === "WindowsLab" && request.jobType === "IDFLOW_CARDHOLDER_CREATE";
   if (
     executionMode === "WindowsLab" &&
-    (process.env.VERCEL_ENV === "production" ||
-      request.jobType === "EXCHANGE_MAILBOX_ENABLE" ||
-      request.jobType === "EMPLOYEE_ONBOARDING" ||
-      (windowsLabCardholderRequest && process.env.AUTOMATION_IDFLOW_ENABLED !== "true") ||
-      operations.includes("IDFLOW_BADGE_PRINT"))
+    (process.env.VERCEL_ENV === "production" || request.jobType !== "AD_ACCOUNT_CREATE")
   )
     return { kind: "forbidden" };
   const approvalRequired =

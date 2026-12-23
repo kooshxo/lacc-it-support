@@ -7,10 +7,11 @@ import { InventoryAttachments } from '@/components/inventory-attachments';
 import { inventoryAction } from '../actions';
 import { isAgreementStorageReady } from '@/lib/sql/agreements';
 import { isElectronicAgreementWorkflowEnabled, isLaptopAgreementCategory, laptopAgreementTerms } from '@/lib/sql/agreement-state';
+import { isInventorySqlEnabled } from '@/lib/inventory/config';
 
 const field='rounded border p-2';
 export default async function AssetPage({params,searchParams}:{params:Promise<{id:string}>;searchParams:Promise<{error?:string;saved?:string}>}){
- await requireAgent();if(process.env.DATA_BACKEND!=='sql')notFound();const {id}=await params;
+ await requireAgent();if(!isInventorySqlEnabled())notFound();const {id}=await params;
  const [asset,people,history,issues,attachments,query,agreementStorageReady]=await Promise.all([getAsset(id),listPeople(),assetHistory(id),listInventoryIssues(),listInventoryAttachments(id),searchParams,isAgreementStorageReady()]);if(!asset)notFound();const assetIssues=issues.filter(issue=>issue.asset_id===id);const laptopAgreementEligible=isLaptopAgreementCategory(asset.data.category);const electronicAgreementsEnabled=isElectronicAgreementWorkflowEnabled();const laptopAgreementTermsText=laptopAgreementTerms();
  const hidden=<><input type="hidden" name="id" value={id}/><input type="hidden" name="version" value={asset.version}/></>;
  return <div className="space-y-6">

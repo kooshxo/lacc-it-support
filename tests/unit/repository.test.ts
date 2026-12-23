@@ -12,8 +12,8 @@ describe("ticket repository guarantees",()=>{
     const ticket=await repo.createTicket({operationUid:"20000000-0000-0000-0000-000000000001",subject:"VPN profile stops working",description:"The VPN profile disconnects and blocks access to the case management system.",category:"Network",impact:"ONE",workBlocked:true,workaroundAvailable:false,locationUid:"Main Building",assetUid:""},requester!);
     const first=await repo.updateTicket(ticket.ticketUid,{operationUid:"20000000-0000-0000-0000-000000000002",expectedVersion:1,status:"NEW",priority:"P1"},agent!);
     expect(first).toMatchObject({status:"NEW",priority:"P1",resolvedAt:""});
-    const second=await repo.updateTicket(ticket.ticketUid,{operationUid:"20000000-0000-0000-0000-000000000003",expectedVersion:2,status:"IN_PROGRESS",resolutionNotes:"Checking the VPN configuration"},agent!);
-    expect(second).toMatchObject({status:"IN_PROGRESS",priority:"P1",resolutionNotes:"Checking the VPN configuration"});
+    const second=await repo.updateTicket(ticket.ticketUid,{operationUid:"20000000-0000-0000-0000-000000000003",expectedVersion:2,status:"NEW",resolutionNotes:"Checking the VPN configuration"},agent!);
+    expect(second).toMatchObject({status:"NEW",priority:"P1",resolutionNotes:"Checking the VPN configuration"});
     const solved=await repo.updateTicket(ticket.ticketUid,{operationUid:"20000000-0000-0000-0000-000000000004",expectedVersion:3,status:"RESOLVED",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"},agent!);
     expect(solved).toMatchObject({status:"RESOLVED",priority:"P1",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"});
     expect(new Date(solved.resolvedAt).toString()).not.toBe("Invalid Date");
@@ -22,7 +22,7 @@ describe("ticket repository guarantees",()=>{
     expect(priorityOnly.completedBy).toBe("Tech A");
     const reloaded=await repo.getTicketByNumber(ticket.ticketNumber,agent!);
     expect(reloaded?.ticket).toMatchObject({status:"RESOLVED",priority:"P2",completedBy:"Tech A",resolutionNotes:"Reinstalled the VPN profile"});
-    const reopened=await repo.updateTicket(ticket.ticketUid,{operationUid:"20000000-0000-0000-0000-000000000006",expectedVersion:5,status:"IN_PROGRESS"},agent!);
-    expect(reopened).toMatchObject({status:"IN_PROGRESS",priority:"P2",completedBy:"",resolvedAt:""});
+    const reopened=await repo.updateTicket(ticket.ticketUid,{operationUid:"20000000-0000-0000-0000-000000000006",expectedVersion:5,status:"NEW"},agent!);
+    expect(reopened).toMatchObject({status:"NEW",priority:"P2",completedBy:"",resolvedAt:""});
   });
 });
