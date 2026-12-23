@@ -37,7 +37,7 @@ describe("automation MCP service boundary", () => {
     expect(isValidMcpServiceRequest(malformed, digest)).toBe(false);
   });
 
-  it("accepts only the narrowly scoped onboarding operations", () => {
+  it("accepts only AD account operations", () => {
     const base = {
       onboardingRequestId: "00000000-0000-4000-8000-000000000001",
       samAccountName: "qa-sim",
@@ -53,7 +53,7 @@ describe("automation MCP service boundary", () => {
         department: base.department,
         title: base.title,
       }).success,
-    ).toBe(true);
+    ).toBe(false);
     expect(mcpOperationRequestSchema.safeParse({ ...base, operation: "IDFLOW_CARDHOLDER_CREATE" }).success).toBe(false);
     expect(mcpOperationRequestSchema.safeParse({ ...base, operation: "EXCHANGE_MAILBOX_ENABLE" }).success).toBe(false);
     expect(
@@ -96,5 +96,28 @@ describe("automation MCP service boundary", () => {
     ]);
     expect(JSON.stringify(status)).not.toContain("person@example.test");
     expect(JSON.stringify(status)).not.toContain("Secret!");
+  });
+
+  it("does not expose ID Flow status through the MCP boundary", () => {
+    const status = sanitizeMcpAutomationStatus({
+      id: "00000000-0000-4000-8000-000000000003",
+      jobType: "IDFLOW_CARDHOLDER_CREATE",
+      status: "COMPLETED",
+      attemptCount: 1,
+      createdAt: "2026-12-19T12:00:00.000Z",
+      executionMode: "SIMULATION_ONLY",
+      operationResults: [
+        {
+          stepKey: "idflow-cardholder",
+          status: "COMPLETED",
+          attemptCount: 1,
+          outcome: { outcome: "SUCCEEDED", summary: "Synthetic ID Flow row created." },
+          updatedAt: "2026-12-19T12:01:00.000Z",
+        },
+      ],
+    });
+
+    expect(status.jobType).toBe("UNKNOWN");
+    expect(status.operations).toEqual([]);
   });
 });

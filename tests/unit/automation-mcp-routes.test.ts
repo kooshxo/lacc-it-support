@@ -110,6 +110,24 @@ describe("automation MCP API", () => {
     expect(submitMcpOnboardingOperation).not.toHaveBeenCalled();
   });
 
+  it("rejects ID Flow requests at the MCP boundary", async () => {
+    const response = await requestOperation(
+      new Request("https://preview.example.test/api/automation/mcp/jobs", {
+        method: "POST",
+        headers: authorizedHeaders(),
+        body: JSON.stringify({
+          onboardingRequestId: "00000000-0000-4000-8000-000000000012",
+          operation: "IDFLOW_CARDHOLDER_CREATE",
+          department: "Testing",
+          title: "Synthetic",
+        }),
+      }),
+    );
+
+    expect(response.status).toBe(400);
+    expect(submitMcpOnboardingOperation).not.toHaveBeenCalled();
+  });
+
   it("rejects missing bearer authentication before resolving the requester", async () => {
     const response = await requestOperation(
       new Request("https://preview.example.test/api/automation/mcp/jobs", {

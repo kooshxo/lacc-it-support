@@ -1,6 +1,14 @@
 # Automation project checkpoint
 
-Updated 2026-12-08. This is the current cross-repository checkpoint. Older dated recovery and worker package notes remain historical and are superseded where they conflict with this page.
+Updated 2026-12-23. This page records the current development checkpoint; the December 8 snapshot below is historical. Current live LACC04 worker state still requires an authorized authenticated check.
+
+## Current release-candidate update — 2026-12-23
+
+- The portal branch `feature/automation-integration` and worker branch `codex/shared-it-admin-toolkit` were audited together. The protected MCP path now accepts only typed AD account requests and only returns sanitized AD job status. ID Flow remains outside this path and its acceptance is not part of this release candidate.
+- The prepared WindowsLab acceptance is AD-only. Keep both portal and worker in Simulation until a separately approved acceptance window; keep `AUTOMATION_IDFLOW_ENABLED` unset and the worker capability list limited to `AD_ACCOUNT_CREATE` during any approved AD test.
+- Local verification completed for the implementation changes: the portal `pnpm verify` gate passed; worker solution tests and formatting passed. The detailed current runbook is [Windows lab execution](windows-lab.md) with worker-side setup in the sibling repository's `docs/tunnel/ADMIN-SETUP.md`.
+- The Cloud session could not authenticate to LACC04 or the broker. Its read-only WinRM `GET /wsman` probe returned 405, which confirms only that the endpoint responded. No current worker version, broker health, gMSA status, or Simulation mode was verified. Historical user-reported health remains historical evidence.
+- No hosted setting, deployment, live AD account, Exchange operation, access-control write, inventory import, or Production resource was changed.
 
 ## Current branch and lab status — 2026-12-08
 
@@ -33,7 +41,7 @@ Updated 2026-12-08. This is the current cross-repository checkpoint. Older dated
 
 1. The approved Automation-Lab OU and existing `LACCAutomation$` gMSA scope are confirmed. Keep group assignment empty. Password delivery/activation remains unresolved, so accounts must stay disabled.
 2. Exchange 2016, existing Kerberos connectivity, the scoped `LACCExchangeSvc` account, and mounted mailbox database are confirmed. Keep live Exchange execution blocked pending the supported-server decision; do not migrate or upgrade under this task.
-3. The synthetic local Jet fixture passed on LACC04. Follow the controlled, independently approved WindowsLab acceptance and rollback steps in [windows-lab.md](windows-lab.md). The deployed worker requires its Exchange adapter to be configured for WindowsLab startup, even though the Preview portal blocks Exchange submission and claim; confirm that adapter configuration is within the separate authorization before proceeding. Keep execution in Simulation until that authorization. Photo import and badge printing remain deferred.
+3. Follow the AD-only, independently approved WindowsLab acceptance and rollback steps in [windows-lab.md](windows-lab.md). The worker source supports WindowsLab startup with `Exchange.Adapter=Fake`, but the installed LACC04 configuration has not been reverified. Keep execution in Simulation until separate authorization. ID Flow, photo import, and badge printing remain outside this acceptance.
 4. Confirm whether Feenics and/or NAPCO CA4K are actually deployed, licensed, and required. Choose one authoritative source for cardholder/access state and avoid duplicate record creation.
 5. Worker release `d11da16` is deployed on LACC04 per the user, with health and broker contact passing in Simulation. Do not rebuild or redeploy it for this portal change.
 

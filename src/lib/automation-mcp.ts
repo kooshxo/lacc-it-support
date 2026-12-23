@@ -11,30 +11,20 @@ const onboardingRequestId = z
 const department = z.string().trim().min(1).max(255);
 const title = z.string().trim().min(1).max(255);
 
-export const mcpOperationRequestSchema = z.discriminatedUnion("operation", [
-  z
-    .object({
-      onboardingRequestId,
-      operation: z.literal("AD_ACCOUNT_CREATE"),
-      samAccountName: z
-        .string()
-        .trim()
-        .min(1)
-        .max(20)
-        .regex(/^[a-zA-Z0-9.-]+$/),
-      department,
-      title,
-    })
-    .strict(),
-  z
-    .object({
-      onboardingRequestId,
-      operation: z.literal("IDFLOW_CARDHOLDER_CREATE"),
-      department,
-      title,
-    })
-    .strict(),
-]);
+export const mcpOperationRequestSchema = z
+  .object({
+    onboardingRequestId,
+    operation: z.literal("AD_ACCOUNT_CREATE"),
+    samAccountName: z
+      .string()
+      .trim()
+      .min(1)
+      .max(20)
+      .regex(/^[a-zA-Z0-9.-]+$/),
+    department,
+    title,
+  })
+  .strict();
 
 export type McpOperationRequest = z.infer<typeof mcpOperationRequestSchema>;
 
@@ -56,7 +46,7 @@ export function isValidMcpServiceRequest(request: Request, expectedSha256: strin
 }
 
 export interface McpAutomationOperationStatus {
-  operation: "AD_ACCOUNT_CREATE" | "IDFLOW_CARDHOLDER_CREATE";
+  operation: "AD_ACCOUNT_CREATE";
   status: "PENDING" | "RUNNING" | "COMPLETED" | "FAILED" | "CANCELLED" | "MANUAL_RECONCILIATION";
   attemptCount: number;
   result: "PENDING" | "SUCCEEDED" | "FAILED" | "UNCERTAIN";
@@ -66,7 +56,7 @@ export interface McpAutomationOperationStatus {
 
 export interface McpAutomationJobStatus {
   jobId: string;
-  jobType: "AD_ACCOUNT_CREATE" | "IDFLOW_CARDHOLDER_CREATE" | "UNKNOWN";
+  jobType: "AD_ACCOUNT_CREATE" | "UNKNOWN";
   status:
     | "PENDING_APPROVAL"
     | "APPROVED"
@@ -86,7 +76,6 @@ export interface McpAutomationJobStatus {
 
 const allowedFailureCodes = new Set([
   "DIRECTORY_RESPONSE_UNCONFIRMED",
-  "IDFLOW_RESPONSE_UNCONFIRMED",
   "INVALID_JOB",
   "INVALID_AUTHORIZATION_OR_CAPABILITY",
   "LIVE_PLAN_UNSUPPORTED",
@@ -102,7 +91,6 @@ const allowedFailureCodes = new Set([
 
 const operationByStep = {
   "ad-account": "AD_ACCOUNT_CREATE",
-  "idflow-cardholder": "IDFLOW_CARDHOLDER_CREATE",
 } as const;
 
 export function sanitizeMcpAutomationStatus(job: AutomationJobStatus): McpAutomationJobStatus {
@@ -120,8 +108,7 @@ export function sanitizeMcpAutomationStatus(job: AutomationJobStatus): McpAutoma
     ? (job.status as McpAutomationJobStatus["status"])
     : "UNKNOWN";
 
-  const jobType =
-    job.jobType === "IDFLOW_CARDHOLDER_CREATE" || job.jobType === "AD_ACCOUNT_CREATE" ? job.jobType : "UNKNOWN";
+  const jobType = job.jobType === "AD_ACCOUNT_CREATE" ? job.jobType : "UNKNOWN";
   const operations = job.operationResults.flatMap((step) => {
     if (!(step.stepKey in operationByStep)) return [];
     const outcome = step.outcome;
