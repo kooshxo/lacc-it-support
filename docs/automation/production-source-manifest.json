@@ -1,0 +1,908 @@
+{
+  "productionCommit": "4b98470e7d30ee2c40eef400597d9194e16a5a5f",
+  "deploymentId": "dpl_FfE53T4aEureHYoEi2tUPUzuT5hH",
+  "sourcePrefix": "src/",
+  "hashAlgorithm": "SHA-1 of raw file bytes (not Git blob object ID)",
+  "sourceFiles": [
+    {
+      "path": ".env.example",
+      "sha1": "bf4939ff53cdcfa9ec9756f36cbe4873d3f32f6c"
+    },
+    {
+      "path": ".github/workflows/auto-pr.yml",
+      "sha1": "50c6dd5f33eb739422bec79d4bae61aa40b40845"
+    },
+    {
+      "path": ".github/workflows/enforce-pr-authors.yml",
+      "sha1": "ec5fa950c644b69501f2fcfe353a12e22c0f2c89"
+    },
+    {
+      "path": "AD-GROUP-POLICY.md",
+      "sha1": "96942197661fbe514a661180117be25b5d333a35"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha1": "8a38a9be445fb29e9ce77bb23d1086eb2dc3d656"
+    },
+    {
+      "path": "ARCHITECTURE.md",
+      "sha1": "cbb5c8a7c197d33b2669bcb8d44a20e415ed18d3"
+    },
+    {
+      "path": "CLAUDE.md",
+      "sha1": "c140473a3a5fbe89301c99d9d0d1b76c5971f2c3"
+    },
+    {
+      "path": "DEPLOYMENT.md",
+      "sha1": "750207bdd464e054944f595d76969dcca9ccfcdc"
+    },
+    {
+      "path": "GOOGLE-FORM-SQL.md",
+      "sha1": "a828cd78fa90726afe42b399045cd6fec278939f"
+    },
+    {
+      "path": "INVENTORY-MIGRATION.md",
+      "sha1": "dc9dc99738e52abe790e9fd974ecef157be397a2"
+    },
+    {
+      "path": "README.md",
+      "sha1": "3adfea11a4e4f5fea91eeaac0285964a96a05681"
+    },
+    {
+      "path": "RESEARCH.md",
+      "sha1": "6973fdf8b753c809bcd9540bc3d959139b206b71"
+    },
+    {
+      "path": "SECURITY.md",
+      "sha1": "3733ec02fe334e739589a01b963e30da3db3520e"
+    },
+    {
+      "path": "SQL-CUTOVER.md",
+      "sha1": "be31c9ea81b8dd121e31209c1a0595bbfaa827be"
+    },
+    {
+      "path": "TICKET-MIGRATION.md",
+      "sha1": "1e729c2aed165606120c1fd65a46ab01ba942f2b"
+    },
+    {
+      "path": "components.json",
+      "sha1": "8daa2efa6469effdfe315634e3063bf51bc226ee"
+    },
+    {
+      "path": "docs/AGREEMENTS-RELEASE.md",
+      "sha1": "904136cebd29ad9925fdb76347be86814474d39b"
+    },
+    {
+      "path": "docs/NEW-HIRE-SETUP-INTAKE.md",
+      "sha1": "e7522bca524c7b9afd3731f4e5eb380426c43ed3"
+    },
+    {
+      "path": "docs/architecture/lacc-it-support-architecture.md",
+      "sha1": "d6b244af4750883ce0577b288177c554334e3290"
+    },
+    {
+      "path": "docs/architecture/lacc-it-support-architecture.png",
+      "sha1": "7c65221f2d0a8ea86853dc76e7cd7714081e5e1b"
+    },
+    {
+      "path": "eslint.config.mjs",
+      "sha1": "51a544fdb948544653846a1a1833a119249dec29"
+    },
+    {
+      "path": "integrations/google-forms/Code.gs",
+      "sha1": "5bf9746b553359029ffbcc372f294354d1bd4837"
+    },
+    {
+      "path": "migrations/001_tickets.sql",
+      "sha1": "b53e6b7ae5388dd86e5daf06e05e290ec6024b58"
+    },
+    {
+      "path": "migrations/002_inventory.sql",
+      "sha1": "a9e889e9a6978777a007c5840815091f39342b8f"
+    },
+    {
+      "path": "migrations/003_ticket_source_rows.sql",
+      "sha1": "7fd7ce56c7fb8f605079200b69050e68793d6e19"
+    },
+    {
+      "path": "migrations/004_ticket_attachments.sql",
+      "sha1": "7f705df578e83ad1dd00700dc1b3d717da211829"
+    },
+    {
+      "path": "migrations/005_inventory_operations.sql",
+      "sha1": "630fcd105bc47c9662b15c74bfaa2f258bda952c"
+    },
+    {
+      "path": "migrations/006_inventory_issues.sql",
+      "sha1": "8ff83f8f42996022eb2ccafbd49beb5802607c7d"
+    },
+    {
+      "path": "migrations/007_inventory_attachments.sql",
+      "sha1": "0734d802bcf44229c85f62a18857b9360d9ab4d7"
+    },
+    {
+      "path": "migrations/008_google_form_intake.sql",
+      "sha1": "7ea63466087b332f0b0368986c7ec8b129d3e2c1"
+    },
+    {
+      "path": "migrations/009_it_operations.sql",
+      "sha1": "8c3310458b1756fc3c02077a4a90fdb889eb3256"
+    },
+    {
+      "path": "migrations/010_auth_login_limits.sql",
+      "sha1": "d2f8529bce40185e7ebfcebbf3eeac0eaf2e78d5"
+    },
+    {
+      "path": "migrations/011_agreement_forms.sql",
+      "sha1": "bde9f03c1e3e3666ff06b5caea971d8988b1ea56"
+    },
+    {
+      "path": "migrations/012_signed_agreement_documents.sql",
+      "sha1": "56141a4c5db782d393bb4a018b42e1b38bb633a4"
+    },
+    {
+      "path": "next-env.d.ts",
+      "sha1": "915946e261450f4fb6aab2ca862c8b440b748240"
+    },
+    {
+      "path": "next.config.ts",
+      "sha1": "de06eab9349dc14b4f1a0b739fafe0088b60e5a4"
+    },
+    {
+      "path": "package.json",
+      "sha1": "95fce33e11497a5e249bdbaaeaeb11be5e702b14"
+    },
+    {
+      "path": "playwright.config.ts",
+      "sha1": "f3309ed8cbff30d5f7f797860dde65a0e2f96f21"
+    },
+    {
+      "path": "playwright.employee.config.ts",
+      "sha1": "db9f0cec5011ba8101dc6dd5fcf3a0a97a5e7402"
+    },
+    {
+      "path": "playwright.management.config.ts",
+      "sha1": "6b29dd4fd07e538b1f2435bed29b6234812e874e"
+    },
+    {
+      "path": "pnpm-lock.yaml",
+      "sha1": "984455cae742a0ce5899067021aceda4e72ca984"
+    },
+    {
+      "path": "pnpm-workspace.yaml",
+      "sha1": "c4d61c97f857865e62b9f9cb5845ebdec4a757f3"
+    },
+    {
+      "path": "postcss.config.mjs",
+      "sha1": "8f8be689e9af58f80351df6e6b551146822f42a4"
+    },
+    {
+      "path": "public/file.svg",
+      "sha1": "fb380eeffe87d50b597383664c02982964d0d28c"
+    },
+    {
+      "path": "public/globe.svg",
+      "sha1": "2eba23b01a46733bb8423e6d38ebf5f7e95abec5"
+    },
+    {
+      "path": "public/lacc-logo.ico",
+      "sha1": "4f1ae8e12d5a694368f55f8f96c7ac3d445f1f5e"
+    },
+    {
+      "path": "public/lacc-logo.png",
+      "sha1": "8b7725556d81b493bcd8d526eb91a5d3b1c7cbbb"
+    },
+    {
+      "path": "public/logo0.png",
+      "sha1": "91ad755de3152e47d3a8d046b0dd86e81a408214"
+    },
+    {
+      "path": "public/logo1.png",
+      "sha1": "0b06e5077db42c2d853c1267fe7ff9afa4e245d5"
+    },
+    {
+      "path": "public/logo2.png",
+      "sha1": "30a27903ce54b15774eb8ce0abc76ae5bd80005d"
+    },
+    {
+      "path": "public/next.svg",
+      "sha1": "3f3e95622612b989c5bd6a03299a308c6f3c7e6b"
+    },
+    {
+      "path": "public/templates/lacc-laptop-letter-background.jpg",
+      "sha1": "d83bea85e9b1967fdf0ba9b30ec8e2c1cc5067be"
+    },
+    {
+      "path": "public/vercel.svg",
+      "sha1": "cebb8852d58c8886be3e9051a26957f42bb82f1a"
+    },
+    {
+      "path": "public/window.svg",
+      "sha1": "54c48e0daa6caa317fe1b4c419007fd93e948db9"
+    },
+    {
+      "path": "scripts/apply-auth-rate-limit-migration.mjs",
+      "sha1": "76307555788d86b132aa8d8a807bcb88ddc3f189"
+    },
+    {
+      "path": "scripts/build-laptop-letter-background.py",
+      "sha1": "2622f70df913b5923ce48ba7ea0f571854e27a10"
+    },
+    {
+      "path": "scripts/generate-shared-it-login-hash.mjs",
+      "sha1": "d4bc256a0ae1e5343f10773d4311c06738a2bac6"
+    },
+    {
+      "path": "scripts/google-oauth-bootstrap.mjs",
+      "sha1": "0f102a7abb776f9f6dbba8e9d2de2bd03ade8c5e"
+    },
+    {
+      "path": "scripts/import-inventory.mjs",
+      "sha1": "87ded12aa1035d52750adeaa03cccd7d48acf5b6"
+    },
+    {
+      "path": "scripts/import-tickets.mjs",
+      "sha1": "15c832d3872668fc8846f71f555d292dfefa4a6d"
+    },
+    {
+      "path": "scripts/sql-migrate.mjs",
+      "sha1": "9698157757f5fb2e0a75958515e07c7b8f4e1620"
+    },
+    {
+      "path": "scripts/verify-inventory.mjs",
+      "sha1": "854cfd3f6a3650f9d1a1a7d2b946ace6d67d0657"
+    },
+    {
+      "path": "scripts/verify-tickets.mjs",
+      "sha1": "8b13adc4878eda9f3b1b0e1c6f64824894cba9a2"
+    },
+    {
+      "path": "src/app/(portal)/actions.ts",
+      "sha1": "c9b312a62781e9b89c3f280d50d5516df74b505d"
+    },
+    {
+      "path": "src/app/(portal)/admin/page.tsx",
+      "sha1": "e908c0b18b3853ca17226281f48605e3a018fa05"
+    },
+    {
+      "path": "src/app/(portal)/dashboard/page.tsx",
+      "sha1": "7795671091d0637c6d661a97ad08db578fb92172"
+    },
+    {
+      "path": "src/app/(portal)/error.tsx",
+      "sha1": "d5d6d96e88d16101df3d1864c060ea514b914ca1"
+    },
+    {
+      "path": "src/app/(portal)/inventory/[id]/page.tsx",
+      "sha1": "8bcf150ed7b4c32afb7e36f65268196a5de31e43"
+    },
+    {
+      "path": "src/app/(portal)/inventory/actions.ts",
+      "sha1": "9b8422da7132fb3d500a91db822ea00a67e80011"
+    },
+    {
+      "path": "src/app/(portal)/inventory/agreements/[id]/page.tsx",
+      "sha1": "b67958136933ec9834e54d248fcbcac8344a38f9"
+    },
+    {
+      "path": "src/app/(portal)/inventory/agreements/page.tsx",
+      "sha1": "9fd1b56f0d419cecd0051b26e5beadcc6fefe994"
+    },
+    {
+      "path": "src/app/(portal)/inventory/checkouts/page.tsx",
+      "sha1": "a07ac5974fcbedb1192464b529102fae6628a771"
+    },
+    {
+      "path": "src/app/(portal)/inventory/issues/page.tsx",
+      "sha1": "8258558cd3796b38b8c6976767ef7b4f7df57a45"
+    },
+    {
+      "path": "src/app/(portal)/inventory/new/page.tsx",
+      "sha1": "dd1dc8c93c40e76cf6f7b58f19fcc19bef7b50bb"
+    },
+    {
+      "path": "src/app/(portal)/inventory/page.tsx",
+      "sha1": "a5cf80821d09f7ba40c319c33e20e967f19629a4"
+    },
+    {
+      "path": "src/app/(portal)/inventory/people/[id]/page.tsx",
+      "sha1": "bffb24a1ca9c5aa711c811e8d3659d6cd0c37eb8"
+    },
+    {
+      "path": "src/app/(portal)/inventory/people/actions.ts",
+      "sha1": "0b9a1c052bca0169dacde0c361c58fe246bd3da0"
+    },
+    {
+      "path": "src/app/(portal)/inventory/people/new/page.tsx",
+      "sha1": "2be695210d611a57751d604eea2538fa1e80f70f"
+    },
+    {
+      "path": "src/app/(portal)/inventory/people/page.tsx",
+      "sha1": "1b9286d0121e6017f70993537b163a76baa0f156"
+    },
+    {
+      "path": "src/app/(portal)/inventory/records/page.tsx",
+      "sha1": "2692df11b0ef1d0e9daa854263c73c2333bc08d4"
+    },
+    {
+      "path": "src/app/(portal)/inventory/reports/page.tsx",
+      "sha1": "1459356c2b4eae80a4d74d6ed9c73df2cffa0fe6"
+    },
+    {
+      "path": "src/app/(portal)/inventory/review/page.tsx",
+      "sha1": "8075217b348f4d8d8480f427891ece1178578c6c"
+    },
+    {
+      "path": "src/app/(portal)/it/onboarding/actions.ts",
+      "sha1": "41c3c5a2855ddff53129ffef04c47203ffdb80d1"
+    },
+    {
+      "path": "src/app/(portal)/it/onboarding/new/page.tsx",
+      "sha1": "47189b556b0d9e8f171973111f23536050648e39"
+    },
+    {
+      "path": "src/app/(portal)/it/onboarding/page.tsx",
+      "sha1": "10732613a160d7047f3edb05516714ab5b532bfe"
+    },
+    {
+      "path": "src/app/(portal)/it/page.tsx",
+      "sha1": "fc3109c9da552951c57d505da8ddcad90337c9c2"
+    },
+    {
+      "path": "src/app/(portal)/it/printers/actions.ts",
+      "sha1": "bd71c3da83a4b9015b67583d4bdccee2df3af5bc"
+    },
+    {
+      "path": "src/app/(portal)/it/printers/page.tsx",
+      "sha1": "d68ab743e9a28810d09732d258fd817295f25dcd"
+    },
+    {
+      "path": "src/app/(portal)/layout.tsx",
+      "sha1": "dd089d6f6fbbaae9c0d246d6c596ff05674491b2"
+    },
+    {
+      "path": "src/app/(portal)/loading.tsx",
+      "sha1": "b21e74cd27ba9a6be16361357b0a32ecbe8c5082"
+    },
+    {
+      "path": "src/app/(portal)/requests/[ticketNumber]/page.tsx",
+      "sha1": "437617d86ab09be3e4d7807b591c5b21e3008c01"
+    },
+    {
+      "path": "src/app/(portal)/requests/new/action.ts",
+      "sha1": "e7dbf1c8020a44faa47476de478e6e328b738ee3"
+    },
+    {
+      "path": "src/app/(portal)/requests/new/page.tsx",
+      "sha1": "c03a8b6343694ce373764a66f8584787c18acc52"
+    },
+    {
+      "path": "src/app/(portal)/requests/onboarding/new/page.tsx",
+      "sha1": "3883e7d090e91a2bec17bde20b52171565ca8a41"
+    },
+    {
+      "path": "src/app/(portal)/requests/page.tsx",
+      "sha1": "986ad20f53de51758cf2b7405566c21dfb9663b3"
+    },
+    {
+      "path": "src/app/(portal)/users/page.tsx",
+      "sha1": "ddfd8e52fd5bb1f78edc83fec7fb435b60e2a0de"
+    },
+    {
+      "path": "src/app/access-denied/page.tsx",
+      "sha1": "cd0740f5991645f1da46429ce9e1a5ffd1e981b9"
+    },
+    {
+      "path": "src/app/agreement/page.tsx",
+      "sha1": "a0eeed90a4198abca71555c39f9d881392be6f2c"
+    },
+    {
+      "path": "src/app/api/agreement/access/route.ts",
+      "sha1": "89b3adbac646b0586c8d0450db80f75eff866d80"
+    },
+    {
+      "path": "src/app/api/agreement/document/route.ts",
+      "sha1": "9e185e838649c5a2aff58700381da78de7d29a5a"
+    },
+    {
+      "path": "src/app/api/agreement/sign/route.ts",
+      "sha1": "1129c6d222270d0bf20554d707981274ffdf50da"
+    },
+    {
+      "path": "src/app/api/auth/[...nextauth]/route.ts",
+      "sha1": "bd8c69be703fa3e1c7737f655bf2ca47015e9e96"
+    },
+    {
+      "path": "src/app/api/health/route.ts",
+      "sha1": "8c5a0c9ee4be2a267f3f81335c6a9276ef74d15c"
+    },
+    {
+      "path": "src/app/api/intake/google-form/route.ts",
+      "sha1": "b3c3e096b5f0a244c08b5621784effb63c1f16e7"
+    },
+    {
+      "path": "src/app/api/inventory/[assetId]/attachments/route.ts",
+      "sha1": "a99c058dc5f2e371d8827392b03e10c1f923a9a3"
+    },
+    {
+      "path": "src/app/api/inventory/agreements/[agreementId]/document/route.ts",
+      "sha1": "8982da869198c190d7e94657de9c7e7a731a5b7f"
+    },
+    {
+      "path": "src/app/api/tickets/[ticketNumber]/attachments/route.ts",
+      "sha1": "ec6d6829951cebb431211eb8e6fd6db6753dba31"
+    },
+    {
+      "path": "src/app/api/tickets/[ticketNumber]/route.ts",
+      "sha1": "8d170ad599a744c950d41d4eb981339086050fc3"
+    },
+    {
+      "path": "src/app/auth/signin/page.tsx",
+      "sha1": "4763ee78942fa439c1dbbea995b4851c0413583f"
+    },
+    {
+      "path": "src/app/favicon.ico",
+      "sha1": "9ecfcc8f0ead0bf3d2d7c39e084b88f41cc89a2e"
+    },
+    {
+      "path": "src/app/globals.css",
+      "sha1": "714d1da3e812d8f4da612386d8407ebe434b899b"
+    },
+    {
+      "path": "src/app/layout.tsx",
+      "sha1": "b955bd61672f77bcdeb0e54a1658a61d1866a1b3"
+    },
+    {
+      "path": "src/app/page.tsx",
+      "sha1": "ca2c1a76e83664c2171776f87503eb65ff1dfaa1"
+    },
+    {
+      "path": "src/auth.ts",
+      "sha1": "8f6aac4b69c3c9c9d2638ce025879643a4e8c56b"
+    },
+    {
+      "path": "src/components/agreement-document.tsx",
+      "sha1": "e1f057469d7d11ea2afba592bbe14e6cbb0407b1"
+    },
+    {
+      "path": "src/components/agreement-link-result.tsx",
+      "sha1": "78caaf0de1bc829a328ddc9e0236404ed62a9a49"
+    },
+    {
+      "path": "src/components/agreement-pdf-endpoint-viewer.tsx",
+      "sha1": "2db2ad779d609635a67b330fca3092d9043b94be"
+    },
+    {
+      "path": "src/components/agreement-pdf-viewer.tsx",
+      "sha1": "e2014cc7fd5384eb47496cbb23106c8e18ff62ec"
+    },
+    {
+      "path": "src/components/agreement-revoke-form.tsx",
+      "sha1": "8c9ba075daff1fbb686b082b6ff9a21a5b962984"
+    },
+    {
+      "path": "src/components/agreement-sign-form.tsx",
+      "sha1": "87e5ab2e32f0657d106575cc3d1eb57c2dc7a9f8"
+    },
+    {
+      "path": "src/components/agreement-table.tsx",
+      "sha1": "f70493b222dfbdcd636c3254e9bd5d69db33c1d8"
+    },
+    {
+      "path": "src/components/app-shell.tsx",
+      "sha1": "4cdf253b5ee35c05ee11a5808b868a5329985fa0"
+    },
+    {
+      "path": "src/components/badge-request-form.tsx",
+      "sha1": "bd612ca4273b37200a56c8296ea12031c93ced60"
+    },
+    {
+      "path": "src/components/brand-mark.tsx",
+      "sha1": "0ae42976f9827102fb9e74b7fb66bd82233b0f7d"
+    },
+    {
+      "path": "src/components/inventory-attachments.tsx",
+      "sha1": "a965af837783ba117afc15e852525a0b914ddd54"
+    },
+    {
+      "path": "src/components/inventory-fields.tsx",
+      "sha1": "536431ac074cb1f29b0bfe7a6f9500f0e225824e"
+    },
+    {
+      "path": "src/components/inventory-person-form.tsx",
+      "sha1": "2d730b3606864b6c533abfa9eae02876af848aa2"
+    },
+    {
+      "path": "src/components/live-ticket-refresh.tsx",
+      "sha1": "384968550664282b81c695f6005828cac95a45e7"
+    },
+    {
+      "path": "src/components/mobile-nav.tsx",
+      "sha1": "56ed1205cf69c97af46290bb37d7824df9d8917f"
+    },
+    {
+      "path": "src/components/print-agreement-button.tsx",
+      "sha1": "e50351c072243cd821a9954634f869392b10a008"
+    },
+    {
+      "path": "src/components/public-agreement.tsx",
+      "sha1": "e0b2a235a9641ce37535651b7a72ae62978a6a01"
+    },
+    {
+      "path": "src/components/status-badge.tsx",
+      "sha1": "a7a56bf257f2cf286c59eb4063334232cb4551b8"
+    },
+    {
+      "path": "src/components/ticket-attachments.tsx",
+      "sha1": "30d5dcdf02e21dc1b47fb3f757ee4e71a977e31f"
+    },
+    {
+      "path": "src/components/ticket-form.tsx",
+      "sha1": "81b68b0dbc9d8cf1c8eb3061bcfe3e2d41d57c2f"
+    },
+    {
+      "path": "src/components/ticket-manage-form.tsx",
+      "sha1": "f7a1feeb84572c2e60c8fef3295850782122a359"
+    },
+    {
+      "path": "src/components/ui/alert.tsx",
+      "sha1": "54c4df814bd97fcbf2995b469ddd0aeef5c1e0cb"
+    },
+    {
+      "path": "src/components/ui/avatar.tsx",
+      "sha1": "5ba8ddb23eea874fc8b9d75ca0a6c6d6d897db8b"
+    },
+    {
+      "path": "src/components/ui/badge.tsx",
+      "sha1": "fe6fe7b731384980ba6df3d109166bc9c31271fd"
+    },
+    {
+      "path": "src/components/ui/button.tsx",
+      "sha1": "ed099d5c34f77e0742208e908b0a636d551a2369"
+    },
+    {
+      "path": "src/components/ui/card.tsx",
+      "sha1": "e1ad3cb2912f55c326d3d44be913e983d77d1aa7"
+    },
+    {
+      "path": "src/components/ui/dialog.tsx",
+      "sha1": "8e441be8de82f8eb244572647c9ba85fab834594"
+    },
+    {
+      "path": "src/components/ui/dropdown-menu.tsx",
+      "sha1": "84582b9f7f24cd02def560bb973d1e68007015bf"
+    },
+    {
+      "path": "src/components/ui/input.tsx",
+      "sha1": "f7207d45356282476b4b23475f6f964b6f99c420"
+    },
+    {
+      "path": "src/components/ui/label.tsx",
+      "sha1": "b32cea76074e0bb265d418fe833248695d39e5c4"
+    },
+    {
+      "path": "src/components/ui/select.tsx",
+      "sha1": "614dcbc95977225fe4b988248545526e8a34ba9b"
+    },
+    {
+      "path": "src/components/ui/separator.tsx",
+      "sha1": "dc9a5c105abe72f25cbbd5d68bd6ff48a64f1cce"
+    },
+    {
+      "path": "src/components/ui/sheet.tsx",
+      "sha1": "bcbe90540979c8b52449e85f763243f434a2f416"
+    },
+    {
+      "path": "src/components/ui/skeleton.tsx",
+      "sha1": "63743775c3da5b884e8165eaa90b34c11ca8a432"
+    },
+    {
+      "path": "src/components/ui/table.tsx",
+      "sha1": "39442a6e7b5c0ee6b369bde1863be9ea3c083260"
+    },
+    {
+      "path": "src/components/ui/tabs.tsx",
+      "sha1": "2918654c0b864534743424da56dc5401d3e3ee03"
+    },
+    {
+      "path": "src/components/ui/textarea.tsx",
+      "sha1": "cdf715cf3add9086cd91f257d0f133a1a1124b85"
+    },
+    {
+      "path": "src/components/ui/tooltip.tsx",
+      "sha1": "06a8b066aee875f53ab12cb4361d0aa151214684"
+    },
+    {
+      "path": "src/lib/agreements/agreement-link-session.ts",
+      "sha1": "8b5920afbe45f0bc2bd9f659a6a813c82206e0f4"
+    },
+    {
+      "path": "src/lib/agreements/laptop-pdf.ts",
+      "sha1": "e4f6b2a37356b25cc170ff507bfdbe97863d96fc"
+    },
+    {
+      "path": "src/lib/authz.ts",
+      "sha1": "cc7df57992fdc340ffb804eb60f63c93c1a04e9d"
+    },
+    {
+      "path": "src/lib/config/runtime-safety.ts",
+      "sha1": "3b3458c7f9b966c771247498e7c30058c954a399"
+    },
+    {
+      "path": "src/lib/domain/badge-request.ts",
+      "sha1": "d5a8ad31fdb5e40503deba6f96283140465f7151"
+    },
+    {
+      "path": "src/lib/domain/filter-options.ts",
+      "sha1": "c77408874184e75f3e9b906272ad659e33153082"
+    },
+    {
+      "path": "src/lib/domain/models.ts",
+      "sha1": "36b2f2fa5b9a2c6364210728b5647222e6636194"
+    },
+    {
+      "path": "src/lib/domain/onboarding.ts",
+      "sha1": "ff4914e231188fe5494319244661ca14be20c1cf"
+    },
+    {
+      "path": "src/lib/domain/policy.ts",
+      "sha1": "8c25037dedb7fb4ece6deb1857fbdd7fee766707"
+    },
+    {
+      "path": "src/lib/domain/resolution.ts",
+      "sha1": "4550d804f369b424269e5f1ec2eff200ad756df2"
+    },
+    {
+      "path": "src/lib/domain/schemas.ts",
+      "sha1": "7c6d212640b805b3476d75ab715078ef63ef4486"
+    },
+    {
+      "path": "src/lib/domain/staff-options.ts",
+      "sha1": "9f70b13e0b34571734928e4741b83c5696e14e69"
+    },
+    {
+      "path": "src/lib/domain/ticket-activity.ts",
+      "sha1": "d5057064492a68705c3701a1668128ce1dea6dce"
+    },
+    {
+      "path": "src/lib/domain/ticket-number.ts",
+      "sha1": "152bc2fd3d6d61d038d373bc24ad6ebdf0217db1"
+    },
+    {
+      "path": "src/lib/domain/ticket-status.ts",
+      "sha1": "797472b521c46a0f1adc6e2d83374279d3a421d7"
+    },
+    {
+      "path": "src/lib/domain/translation.ts",
+      "sha1": "f33b7044d3e7b6557371390eaf9084fe46d1c47e"
+    },
+    {
+      "path": "src/lib/excel/fixture-repository.ts",
+      "sha1": "beaa54918313e395e30d02f7316a6e426b0a5312"
+    },
+    {
+      "path": "src/lib/excel/graph-client.ts",
+      "sha1": "088cdbc22f9e9ba8b1c5bbcc1f3a40789560ef7c"
+    },
+    {
+      "path": "src/lib/excel/graph-repository.ts",
+      "sha1": "5d7b551cfda9d00390a7399f18eb67cb63266bd2"
+    },
+    {
+      "path": "src/lib/excel/index.ts",
+      "sha1": "d85eca1df3527c2b922477c222d87ee76030bedf"
+    },
+    {
+      "path": "src/lib/excel/repository.ts",
+      "sha1": "41584df8153697236f54e3d44ed5c4c8bb6b84b2"
+    },
+    {
+      "path": "src/lib/excel/tables.ts",
+      "sha1": "9f0386a1736c0e8274ab1a36465fcbc335c75865"
+    },
+    {
+      "path": "src/lib/google-sheets/authentication.ts",
+      "sha1": "ca313128c1bce5db79db4049491140ca159d32d8"
+    },
+    {
+      "path": "src/lib/google-sheets/client.ts",
+      "sha1": "3aad124b55a101a97be838fdf8d82abec54bffca"
+    },
+    {
+      "path": "src/lib/google-sheets/oauth.ts",
+      "sha1": "84dac412de38d998db566e20584846cdfcfa7257"
+    },
+    {
+      "path": "src/lib/google-sheets/repository.ts",
+      "sha1": "f6f0d06c7cb1853f1065439359f844ab9e931ed8"
+    },
+    {
+      "path": "src/lib/google-sheets/requester-directory.ts",
+      "sha1": "333aca322311134db00acac30870c15a56eac18c"
+    },
+    {
+      "path": "src/lib/google-sheets/staff-options.ts",
+      "sha1": "7824f10a3e2b99157dfda7051b0810c7409f33ea"
+    },
+    {
+      "path": "src/lib/google-sheets/time.ts",
+      "sha1": "397a3fab1791f4d285312d536beab3a14d5219f1"
+    },
+    {
+      "path": "src/lib/google-sheets/version.ts",
+      "sha1": "cb22c90d0cfb54180b40585016e881bbe78b0894"
+    },
+    {
+      "path": "src/lib/identity.ts",
+      "sha1": "76ec315e78cfd210705225134ef7c0095355ed84"
+    },
+    {
+      "path": "src/lib/inventory/repository.ts",
+      "sha1": "199000e84024fa8cd7b5e168f7ee365b2b77bfee"
+    },
+    {
+      "path": "src/lib/sql/agreement-state.ts",
+      "sha1": "34662421bc1e1b23521b12cccc128f27614db146"
+    },
+    {
+      "path": "src/lib/sql/agreements.ts",
+      "sha1": "985156356c6d5d68ce87eca4382d90ae6e8f4872"
+    },
+    {
+      "path": "src/lib/sql/auth-rate-limit.ts",
+      "sha1": "407bf3c198e57246067089f4311b6d20c23fd6d7"
+    },
+    {
+      "path": "src/lib/sql/client.ts",
+      "sha1": "3d537603f193a5b7facb9a3532c37023f4928647"
+    },
+    {
+      "path": "src/lib/sql/google-form-intake.ts",
+      "sha1": "1489ba3248cda523bfcaedda8ab54b4f5d4592d5"
+    },
+    {
+      "path": "src/lib/sql/it-operations.ts",
+      "sha1": "042901cc4d21f672715daba16e49aed935f947f0"
+    },
+    {
+      "path": "src/lib/sql/repository.ts",
+      "sha1": "8a843ad0e11b203c4e7dbe51ab5ab49b6b75013f"
+    },
+    {
+      "path": "src/lib/sql/secrets.ts",
+      "sha1": "e40ea5fd658c98593739540bbf768fa4e697dbfc"
+    },
+    {
+      "path": "src/lib/utils.ts",
+      "sha1": "f8a9cf1b19a39d0008d291734254f336c9bde72f"
+    },
+    {
+      "path": "tests/e2e/agreement-signing.spec.ts",
+      "sha1": "452376e76de7c13ab18caff6111efd0f126c1ef9"
+    },
+    {
+      "path": "tests/e2e/app-shell-workflow.spec.ts",
+      "sha1": "82fdef9e09cffd7ad7170912a0a8d9db4d98ff6f"
+    },
+    {
+      "path": "tests/e2e/employee.spec.ts",
+      "sha1": "42834470a47b6ad89596f1e218eaf18bc2326085"
+    },
+    {
+      "path": "tests/e2e/ticket-management.setup.ts",
+      "sha1": "c80271798d383e01ba2dff9070a927df7cad8429"
+    },
+    {
+      "path": "tests/e2e/ticket-management.spec.ts",
+      "sha1": "c5dca128f3ef405d58b3373de44d506fb58d97ae"
+    },
+    {
+      "path": "tests/employee-intake.test.ts",
+      "sha1": "22f10ca2d39c77afa078fed8e457a3ae09f3c3d3"
+    },
+    {
+      "path": "tests/integration/agreements.postgres.test.ts",
+      "sha1": "a3bf68485e46157722cd52a1d808f27cab79d0fb"
+    },
+    {
+      "path": "tests/integration/google-sheets.live.test.ts",
+      "sha1": "5d67f8ca82d6f84df7eccb2c7646a54c00d208c8"
+    },
+    {
+      "path": "tests/integration/ticket-management.postgres.test.ts",
+      "sha1": "3b02d4dbc9b9b3382c580ea42dbb33ce6055656e"
+    },
+    {
+      "path": "tests/unit/agreement-link-session.test.ts",
+      "sha1": "c4a7f4f5cf14186e6255f7246e72a268390f369a"
+    },
+    {
+      "path": "tests/unit/agreement-sign-route.test.ts",
+      "sha1": "fa55eb3a184b80b379c48fd2bc96ac3d1a72f059"
+    },
+    {
+      "path": "tests/unit/agreement-state.test.ts",
+      "sha1": "2eeae3805b53561763fe7db2bab9d28fddf7bff0"
+    },
+    {
+      "path": "tests/unit/google-form-route.test.ts",
+      "sha1": "e95f5b99559d02fe3544f7fa71c58d31faed2cf7"
+    },
+    {
+      "path": "tests/unit/google-sheet-repository.test.ts",
+      "sha1": "e7b8f2cd2439067f586610c6cd6c7e88aa126ec7"
+    },
+    {
+      "path": "tests/unit/google-sheets-authentication.test.ts",
+      "sha1": "adccebf2016b5930e00c5ec7aad815e6997f60c9"
+    },
+    {
+      "path": "tests/unit/google-sheets-oauth.test.ts",
+      "sha1": "d15442d5df4d76ca9657ad4b1b195c1c7abb4fd4"
+    },
+    {
+      "path": "tests/unit/google-sheets-time.test.ts",
+      "sha1": "a4e91ca0cd4b1c9d9aa1defbc24871056306b436"
+    },
+    {
+      "path": "tests/unit/laptop-agreement-pdf.test.ts",
+      "sha1": "fb8fdb48e204b1cbf607366dd2146e5ebe42b985"
+    },
+    {
+      "path": "tests/unit/onboarding-action.test.ts",
+      "sha1": "fceb1a96d2c980a0fb8ce49efeb837448208b23a"
+    },
+    {
+      "path": "tests/unit/policy.test.ts",
+      "sha1": "dee903f7915e9b6104104cb80798fedbbb0a3a2a"
+    },
+    {
+      "path": "tests/unit/repository.test.ts",
+      "sha1": "ee2fc41f3cfbf3325e04aa9eea3ff95a5f27d4dd"
+    },
+    {
+      "path": "tests/unit/resolution.test.ts",
+      "sha1": "bf82f301124f4a10e6880833418714c200ed1578"
+    },
+    {
+      "path": "tests/unit/runtime-safety.test.ts",
+      "sha1": "8e15ac78b22c70635bbb53d5a19f9984ba2542b8"
+    },
+    {
+      "path": "tests/unit/ticket-activity.test.ts",
+      "sha1": "8b71eed4a7c27462a74ddcecbe18a37cc5aa13f5"
+    },
+    {
+      "path": "tests/unit/ticket-filter-options.test.ts",
+      "sha1": "6f2e871da905823b5e289d7b99a92c0ec6381797"
+    },
+    {
+      "path": "tests/unit/ticket-status.test.ts",
+      "sha1": "783ba74e193915d6295fec7107f251e88623553d"
+    },
+    {
+      "path": "tests/unit/translation.test.ts",
+      "sha1": "394c298d799c7e92b1685610955e892ac9f9a5ef"
+    },
+    {
+      "path": "tsconfig.json",
+      "sha1": "29aeaeef9e7fe621b4269ee6ad43ee9cc8771ae0"
+    },
+    {
+      "path": "vercel.json",
+      "sha1": "7a135eb31bf54e65ac89c57c46ec64a0fc5738bf"
+    },
+    {
+      "path": "vitest.config.mts",
+      "sha1": "691b697844ef9ba57ca55e5cad818f1902c2903f"
+    }
+  ],
+  "comparison": {
+    "matches": 223,
+    "differences": 0,
+    "extraUploadedFiles": 0,
+    "trackedFilesNotUploaded": [
+      ".gitignore"
+    ]
+  }
+}

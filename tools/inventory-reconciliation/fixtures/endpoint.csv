@@ -1,0 +1,6 @@
+manufacturer,model,serial_number,hostname,device_category,last_observed_at
+Dell Inc.,OptiPlex 7010,syn-serial-001,SYN-OFFICE-02,Computer,2026-12-17T12:00:00Z
+HP,ProDesk 400,SYN-DUP-001,SYN-LAB-02,Computer,2026-12-17T12:10:00Z
+HP,ProDesk 400,SYN-DUP-001,SYN-LAB-03,Computer,2026-12-17T12:11:00Z
+Lenovo,ThinkCentre M70q,To Be Filled By OEM,SYN-LAB-04,Computer,2026-12-17T12:12:00Z
+Apple,Mac mini,SYN-NEW-006,SYN-NEW-06,Computer,2026-12-17T12:13:00Z

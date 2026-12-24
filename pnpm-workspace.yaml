@@ -1,3 +1,12 @@
 allowBuilds:
   sharp: false
   unrs-resolver: false
+
+overrides:
+  "brace-expansion@<2": 1.1.21
+  "minimatch@>=7": 11.0.13
+  source-map-js: 1.2.2
+  vite: 8.3.8
+  cross-spawn: 7.1.2
+  "semver@>=6 <6.3.2": 6.3.2
+  "semver@>=7 <7.8.6": 7.8.6

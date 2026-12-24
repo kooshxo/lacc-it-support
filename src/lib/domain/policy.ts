@@ -1,15 +1,16 @@
 import type { Employee, MessageType, Priority, Ticket } from "./models";
 
 export function canReadTicket(actor: Employee, ticket: Ticket) {
-  return actor.role !== "EMPLOYEE" || ticket.requesterUid === actor.employeeUid;
+  if (actor.role === "EMPLOYEE" && ticket.requesterIdentityVerified === false) return false;
+  return actor.role !== "EMPLOYEE" || ticket.requesterUid === actor.employeeUid || Boolean(actor.email && ticket.requesterEmail && actor.email.toLowerCase() === ticket.requesterEmail.toLowerCase());
 }
 
 export function canManageTickets(actor: Employee) {
-  return actor.role === "IT_AGENT" || actor.role === "ADMIN";
+  return actor.role === "IT_AGENT" || actor.role === "TECHNICIAN" || actor.role === "ADMIN" || actor.role === "SUPER_ADMIN";
 }
 
 export function canAccessAdmin(actor: Employee) {
-  return actor.role === "ADMIN";
+  return actor.role === "ADMIN" || actor.role === "SUPER_ADMIN";
 }
 
 export function canCreateMessage(actor: Employee, ticket: Ticket, type: MessageType) {

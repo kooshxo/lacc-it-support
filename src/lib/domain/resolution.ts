@@ -1,4 +1,5 @@
 import type { Ticket } from "./models";
+import { canonicalTicketStatus, isExplicitTicketStatus } from "./ticket-status";
 
 const empty = new Set(["", "n/a", "na", "none", "null", "undefined", "tbd", "-", "—"]);
 
@@ -20,7 +21,19 @@ export function isValidSourceDate(value: unknown): boolean {
   return !Number.isNaN(parsed.valueOf());
 }
 
-/** Historical Sheet semantics: staff name means the request was worked/completed, not assigned. */
-export function isTicketResolved(ticket: Pick<Ticket, "status" | "sourceSolvedValue" | "sourceSolvedDate" | "completionTimestamp" | "historicalStaff">): boolean {
-  return ticket.status === "RESOLVED" || ticket.status === "CLOSED" || isCompletionValue(ticket.sourceSolvedValue) || isValidSourceDate(ticket.sourceSolvedDate) || isValidSourceDate(ticket.completionTimestamp) || hasRealSourceValue(ticket.historicalStaff);
+/** Current explicit status wins over source-era completion markers, which may predate a reopen. */
+export function isTicketResolved(ticket: Pick<Ticket, "status" | "sourceSolvedValue" | "sourceSolvedDate" | "completionTimestamp" | "historicalStaff" | "reopenedAt">): boolean {
+  if (isExplicitTicketStatus(ticket.status)) {
+    if (canonicalTicketStatus(ticket.status) === "RESOLVED") return true;
+    if (isValidSourceDate(ticket.reopenedAt)) return false;
+  }
+  return isCompletionValue(ticket.sourceSolvedValue) || isValidSourceDate(ticket.sourceSolvedDate) || isValidSourceDate(ticket.completionTimestamp) || hasRealSourceValue(ticket.historicalStaff);
+}
+
+export function effectiveCompletedBy(ticket: Pick<Ticket, "status" | "completedBy" | "historicalStaff" | "sourceSolvedValue" | "sourceSolvedDate" | "completionTimestamp" | "reopenedAt">): string {
+  if (!isTicketResolved(ticket)) return "";
+  const completedBy = ticket.completedBy?.trim() ?? "";
+  if (completedBy) return completedBy;
+  const historical = ticket.historicalStaff?.trim() ?? "";
+  return hasRealSourceValue(historical) && !/^it staff(?:\s*\(shared account\))?$/i.test(historical) ? historical : "";
 }

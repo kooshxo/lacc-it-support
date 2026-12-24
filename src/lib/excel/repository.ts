@@ -3,6 +3,7 @@ import type { MessageCreateInput, TicketCreateInput, TicketUpdateInput } from "@
 
 export interface TicketFilter {
   requesterUid?: string;
+  requesterEmail?: string;
   status?: string;
   assigneeUid?: string;
   query?: string;
@@ -15,7 +16,7 @@ export interface TicketRepository {
   createTicket(input: TicketCreateInput, requester: Employee): Promise<Ticket>;
   updateTicket(ticketUid: string, input: TicketUpdateInput, actor: Employee): Promise<Ticket>;
   addMessage(ticketUid: string, input: MessageCreateInput, actor: Employee): Promise<TicketMessage>;
-  addAttachment(record: AttachmentRecord, actor: Employee): Promise<void>;
+  addAttachment(record: AttachmentRecord, actor: Employee, content?: Uint8Array): Promise<void>;
   listEvents(ticketUid: string): Promise<TicketEvent[]>;
   healthCheck(): Promise<HealthCheck>;
 }

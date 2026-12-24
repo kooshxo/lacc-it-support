@@ -1,0 +1,186 @@
+{
+  "version": 1,
+  "author": "Preview data generator",
+  "source": "Synthetic Preview documentation",
+  "reviewedAt": "2026-12-03",
+  "sections": [
+    {
+      "id": "scope-and-evidence",
+      "order": 1,
+      "category": "Getting started",
+      "title": "Scope and evidence",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "observedAt": "2026-12-03T16:30:00-05:00",
+      "blocks": [
+        { "type": "paragraph", "text": "This sample exists only to exercise the restricted handbook interface. It contains no real infrastructure findings, identifiers, addresses, security issues, or recovery instructions. Text escaping check: <img src=x onerror=alert(1)>." },
+        { "type": "callout", "label": "Synthetic Preview content", "tone": "info", "text": "No live monitoring or infrastructure connection is represented by this handbook." }
+      ]
+    },
+    {
+      "id": "server-inventory",
+      "order": 2,
+      "category": "Inventory and architecture",
+      "title": "Server inventory",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [
+        { "type": "paragraph", "text": "Synthetic rows verify readable wide tables, host anchors, and links from the diagrams." },
+        { "type": "table", "caption": "Synthetic Preview inventory. These entries do not represent real systems.", "headers": ["Host", "Example role", "Evidence"], "rows": [
+          { "id": "preview-hypervisor-01", "cells": ["PREVIEW-HYP-01", "Synthetic virtualization host", "Preview only"] },
+          { "id": "preview-directory-01", "cells": ["PREVIEW-DC-01", "Synthetic directory node", "Preview only"] },
+          { "id": "preview-app-01", "cells": ["PREVIEW-APP-01", "Synthetic application node", "Preview only"] }
+        ] }
+      ]
+    },
+    {
+      "id": "physical-logical-architecture",
+      "order": 3,
+      "category": "Inventory and architecture",
+      "title": "Physical and logical architecture",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [
+        { "type": "heading", "level": 2, "text": "Synthetic topology" },
+        { "type": "diagram", "direction": "horizontal", "nodes": [
+          { "id": "preview-hypervisor", "label": "PREVIEW-HYP-01", "hostAnchor": "preview-hypervisor-01" },
+          { "id": "preview-directory", "label": "PREVIEW-DC-01", "hostAnchor": "preview-directory-01" },
+          { "id": "preview-app", "label": "PREVIEW-APP-01", "hostAnchor": "preview-app-01" }
+        ], "edges": [
+          { "from": "preview-hypervisor", "to": "preview-app", "label": "synthetic example" },
+          { "from": "preview-directory", "to": "preview-app", "label": "synthetic example" }
+        ] },
+        { "type": "references", "links": [
+          { "sectionId": "server-inventory", "label": "Open the synthetic server inventory" },
+          { "sectionId": "dependency-flows", "label": "View synthetic dependency flows" }
+        ] }
+      ]
+    },
+    {
+      "id": "active-directory-and-group-policy",
+      "order": 4,
+      "category": "Identity and network",
+      "title": "Active Directory and Group Policy",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "Synthetic placeholder for reviewed directory and policy documentation." }]
+    },
+    {
+      "id": "dns-dhcp-networking",
+      "order": 5,
+      "category": "Identity and network",
+      "title": "DNS, DHCP, networking, and remote management",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "Synthetic placeholder for reviewed network and administrative access documentation." }]
+    },
+    {
+      "id": "dependency-flows",
+      "order": 6,
+      "category": "Identity and network",
+      "title": "Dependency and network flows",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [
+        { "type": "diagram", "direction": "horizontal", "nodes": [
+          { "id": "preview-directory", "label": "PREVIEW-DC-01", "hostAnchor": "preview-directory-01" },
+          { "id": "preview-app", "label": "PREVIEW-APP-01", "hostAnchor": "preview-app-01" }
+        ], "edges": [{ "from": "preview-directory", "to": "preview-app", "label": "synthetic dependency" }] },
+        { "type": "references", "links": [{ "sectionId": "physical-logical-architecture", "label": "Physical and logical architecture" }] }
+      ]
+    },
+    {
+      "id": "exchange-and-microsoft-365",
+      "order": 7,
+      "category": "Services and recovery",
+      "title": "Exchange and Microsoft 365",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "No Exchange or Microsoft 365 settings are included in synthetic documentation." }]
+    },
+    {
+      "id": "sql-and-business-applications",
+      "order": 8,
+      "category": "Services and recovery",
+      "title": "SQL Server and business applications",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "Synthetic placeholder for reviewed database and application dependencies." }]
+    },
+    {
+      "id": "file-and-print-services",
+      "order": 9,
+      "category": "Services and recovery",
+      "title": "File and print services",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "Synthetic placeholder for reviewed file and print service notes." }]
+    },
+    {
+      "id": "virtualization-and-storage",
+      "order": 10,
+      "category": "Inventory and architecture",
+      "title": "Virtualization and storage",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "callout", "label": "Review status", "tone": "review", "text": "No real host, disk, capacity, or backup data is present in the Preview sample." }]
+    },
+    {
+      "id": "backup-and-disaster-recovery",
+      "order": 11,
+      "category": "Services and recovery",
+      "title": "Backup and disaster recovery",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "Synthetic placeholder. The sample contains no recovery steps or backup status." }]
+    },
+    {
+      "id": "portal-and-automation",
+      "order": 12,
+      "category": "Services and recovery",
+      "title": "Portal and automation",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "The portal reader is read-only. No automation actions or infrastructure connectors are represented here." }]
+    },
+    {
+      "id": "failure-impact-and-recovery-order",
+      "order": 13,
+      "category": "Services and recovery",
+      "title": "Failure impact and recovery order",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "table", "caption": "Synthetic recovery overview with no real service dependencies.", "headers": ["Component", "Example impact", "Evidence"], "rows": [
+        { "cells": ["PREVIEW-DC-01", "Synthetic example only", "Unknown"] },
+        { "cells": ["PREVIEW-APP-01", "Synthetic example only", "Unknown"] }
+      ] }]
+    },
+    {
+      "id": "operational-runbooks",
+      "order": 14,
+      "category": "Operations",
+      "title": "Operational runbooks",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "callout", "label": "Read-only sample", "tone": "info", "text": "This sample includes no executable commands or operational procedure." }]
+    },
+    {
+      "id": "security-and-lifecycle-priorities",
+      "order": 15,
+      "category": "Operations",
+      "title": "Security and lifecycle priorities",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "callout", "label": "Synthetic security section", "tone": "review", "text": "No real security findings or asset lifecycle details are included in this Preview dataset." }]
+    },
+    {
+      "id": "discovery-gaps",
+      "order": 16,
+      "category": "Operations",
+      "title": "Discovery gaps and acceptance checklist",
+      "evidenceLabel": "Unknown",
+      "sourceIds": ["PREVIEW"],
+      "blocks": [{ "type": "paragraph", "text": "Synthetic placeholder for unresolved items and review evidence." }]
+    }
+  ]
+}
