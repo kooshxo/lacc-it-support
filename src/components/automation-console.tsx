@@ -220,6 +220,7 @@ export function AutomationConsole({
               jobs.map((job) => {
                 const isRequester = job.requesterId === currentUserId;
                 const supported = isSupportedAutomationJobType(job.jobType);
+                const requiresWindowsLabPreapproval = job.executionMode === "WINDOWS_LAB";
                 const details = automationPayloadPresentation(job.jobType, job.payload);
                 return (
                   <article key={job.id} className="space-y-4 rounded-xl border p-4 sm:p-5">
@@ -278,6 +279,12 @@ export function AutomationConsole({
                         No worker supports this request yet. Approval is disabled; reject it to close the request.
                       </p>
                     )}
+                    {requiresWindowsLabPreapproval && (
+                      <p className="rounded-md bg-amber-50 p-3 text-sm text-amber-950">
+                        WindowsLab jobs can be created only through an approved one-use preapproval. This legacy request
+                        cannot be approved or rejected from the standard job queue.
+                      </p>
+                    )}
                     {job.executionMode === "SIMULATION_ONLY" ? (
                       <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-950">
                         Simulation only. Approving this request will not change Active Directory, Exchange, ID Flow, or
@@ -310,14 +317,14 @@ export function AutomationConsole({
                       </label>
                       <div className="flex flex-wrap gap-2">
                         <Button
-                          disabled={busy !== null || isRequester || !supported}
+                          disabled={busy !== null || isRequester || !supported || requiresWindowsLabPreapproval}
                           onClick={() => void decide(job.id, "APPROVED")}
                         >
                           {busy === job.id ? "Saving…" : "Approve request"}
                         </Button>
                         <Button
                           variant="outline"
-                          disabled={busy !== null || isRequester}
+                          disabled={busy !== null || isRequester || requiresWindowsLabPreapproval}
                           onClick={() => void decide(job.id, "REJECTED")}
                         >
                           Reject request

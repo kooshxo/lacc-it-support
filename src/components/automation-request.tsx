@@ -157,7 +157,19 @@ export function AutomationRequest({
 
   return (
     <div className="space-y-6">
-      {maySubmit && (
+      {maySubmit && windowsLab && (
+        <Card id="new-request" className="scroll-mt-24">
+          <CardHeader>
+            <p className="text-sm font-medium text-primary">WindowsLab is gated</p>
+            <CardTitle>Direct job submission is unavailable</CardTitle>
+            <CardDescription>
+              A WindowsLab request must use the one-use preapproval for the exact synthetic AD account, Preview target,
+              and maintenance window. Approval is recorded before the Preview mode is changed.
+            </CardDescription>
+          </CardHeader>
+        </Card>
+      )}
+      {maySubmit && !windowsLab && (
         <Card id="new-request" className="scroll-mt-24">
           <CardHeader>
             <p className="text-sm font-medium text-primary">Employee setup and service requests</p>

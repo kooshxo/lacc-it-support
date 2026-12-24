@@ -118,16 +118,11 @@ export async function submitAutomationJob(
     return { kind: "forbidden" };
 
   const executionMode = process.env.AUTOMATION_EXECUTION_MODE ?? "Simulation";
-  if (executionMode !== "Simulation" && executionMode !== "WindowsLab")
-    throw new Error("Invalid automation execution mode.");
-  if (
-    executionMode === "WindowsLab" &&
-    (process.env.VERCEL_ENV === "production" || request.jobType !== "AD_ACCOUNT_CREATE")
-  )
-    return { kind: "forbidden" };
+  // WindowsLab jobs must come through the exact, one-use preapproval path.
+  if (executionMode === "WindowsLab") return { kind: "forbidden" };
+  if (executionMode !== "Simulation") throw new Error("Invalid automation execution mode.");
   const approvalRequired =
     options.forceIndependentApproval === true ||
-    executionMode === "WindowsLab" ||
     operations.some((operation) =>
       requiresIndependentApproval(actor.role as "TECHNICIAN" | "ADMIN" | "SUPER_ADMIN", operation),
     );
@@ -496,6 +491,10 @@ export async function decideAutomationJob(
       return { kind: "not-found" };
     }
     if (actor.role !== "SUPER_ADMIN" || job.requester_id === actor.applicationUserId) {
+      await client.query("ROLLBACK");
+      return { kind: "forbidden" };
+    }
+    if (job.execution_mode === "WindowsLab") {
       await client.query("ROLLBACK");
       return { kind: "forbidden" };
     }

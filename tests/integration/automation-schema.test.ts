@@ -196,27 +196,27 @@ describe("automation PostgreSQL constraints", () => {
     ).rejects.toMatchObject({ code: "23514" });
   });
 
-  it("requires independent approval for WindowsLab AD and rejects every non-AD job", async () => {
+  it("rejects every WindowsLab job without its approved one-use preapproval", async () => {
     await expect(
       pool.query(
         "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('IDFLOW_CARDHOLDER_CREATE', 'QUEUED', $1, $2, $3, $4, 'WindowsLab', false)",
         [requesterId, randomUUID(), { staffName: "Synthetic", department: "Test", title: "Fixture" }, "f".repeat(64)],
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toThrow("WindowsLab job requires an exact approved preapproval");
 
     await expect(
       pool.query(
         "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('IDFLOW_CARDHOLDER_CREATE', 'PENDING_APPROVAL', $1, $2, $3, $4, 'WindowsLab', true)",
         [requesterId, randomUUID(), { staffName: "Synthetic", department: "Test", title: "Fixture" }, "d".repeat(64)],
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toThrow("WindowsLab job requires an exact approved preapproval");
 
     await expect(
       pool.query(
         "INSERT INTO automation_jobs (job_type, status, requester_id, idempotency_key, payload, payload_sha256, execution_mode, approval_required) VALUES ('AD_ACCOUNT_CREATE', 'QUEUED', $1, $2, $3, $4, 'WindowsLab', false)",
         [requesterId, randomUUID(), { displayName: "Synthetic Fixture" }, "e".repeat(64)],
       ),
-    ).rejects.toMatchObject({ code: "23514" });
+    ).rejects.toThrow("WindowsLab job requires an exact approved preapproval");
   });
 
   it("allows a non-self Super Admin decision to move a job into the queue", async () => {

@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { AutomationConsole } from "@/components/automation-console";
 import { AutomationRequest } from "@/components/automation-request";
+import { WindowsLabPreapprovalPanel } from "@/components/windowslab-preapproval-panel";
 import { requireAgent } from "@/lib/authz";
 import { canSubmitProvisioningJobs } from "@/lib/domain/automation-authorization";
 import { getOnboardingRequest } from "@/lib/sql/it-operations";
@@ -44,6 +45,9 @@ export default async function AutomationPage({
       <nav aria-label="Provisioning workspace sections" className="flex flex-wrap gap-2 rounded-xl border bg-card p-3">
         {canSubmitProvisioningJobs(employee) && <WorkspaceLink href="#new-request">New employee setup</WorkspaceLink>}
         <WorkspaceLink href="#request-status">Track a request</WorkspaceLink>
+        {(employee.role === "ADMIN" || employee.role === "SUPER_ADMIN") && (
+          <WorkspaceLink href="#windowslab-preapproval">WindowsLab preapproval</WorkspaceLink>
+        )}
         {employee.role === "SUPER_ADMIN" && (
           <>
             <WorkspaceLink href="#approval-requests">Approval requests</WorkspaceLink>
@@ -81,6 +85,9 @@ export default async function AutomationPage({
           }
         />
       </section>
+      {(employee.role === "ADMIN" || employee.role === "SUPER_ADMIN") && (
+        <WindowsLabPreapprovalPanel currentUserId={employee.applicationUserId} />
+      )}
       {employee.role === "SUPER_ADMIN" && (
         <AutomationConsole
           currentUserId={employee.applicationUserId}

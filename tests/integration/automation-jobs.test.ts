@@ -537,7 +537,7 @@ describe("automation job submission", () => {
     await expect(getAutomationJobStatus(technician, submission.job.id)).resolves.toBeNull();
   });
 
-  it("allows only standalone AD and ID Flow requests in WindowsLab", async () => {
+  it("requires the preapproval activation path for every WindowsLab submission", async () => {
     vi.stubEnv("AUTOMATION_EXECUTION_MODE", "WindowsLab");
     vi.stubEnv("AUTOMATION_IDFLOW_ENABLED", "true");
     try {
@@ -581,26 +581,7 @@ describe("automation job submission", () => {
           title: "Fixture",
         },
       });
-      const submitted = await submitAutomationJob(admin, request, randomUUID());
-      if (submitted.kind !== "created") throw new Error("Expected a new job.");
-      expect(submitted.job.executionMode).toBe("WINDOWS_LAB");
-      expect(submitted.job.status).toBe("PENDING_APPROVAL");
-      await expect(decideAutomationJob(superAdmin, submitted.job.id, "APPROVED")).resolves.toMatchObject({
-        kind: "decided",
-        job: { status: "QUEUED", executionMode: "WINDOWS_LAB" },
-      });
-      vi.stubEnv("AUTOMATION_EXECUTION_MODE", "Simulation");
-      await expect(getAutomationJobStatus(admin, submitted.job.id)).resolves.toMatchObject({
-        executionMode: "WINDOWS_LAB",
-      });
-      await expect(
-        getPool().query("UPDATE automation_jobs SET execution_mode = 'Simulation' WHERE id = $1", [submitted.job.id]),
-      ).rejects.toThrow("execution mode is immutable");
-      await getPool().query("UPDATE automation_jobs SET status = 'CANCELLED' WHERE id = $1", [submitted.job.id]);
-      await getPool().query(
-        "UPDATE automation_job_steps SET status = 'CANCELLED' WHERE job_id = $1 AND status = 'PENDING'",
-        [submitted.job.id],
-      );
+      await expect(submitAutomationJob(admin, request, randomUUID())).resolves.toEqual({ kind: "forbidden" });
     } finally {
       vi.unstubAllEnvs();
     }

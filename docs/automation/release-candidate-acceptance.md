@@ -2,18 +2,18 @@
 
 Prepared for review. This checklist does not authorize a WindowsLab mode change, hosted setting changes, live account operations, access-control writes, or Production changes. Keep ID Flow out of scope and CA4K deferred until supported API access is confirmed.
 
-Portal source includes `db/migrations/0008_windowslab_ad_only.sql`. CI applies it only to a disposable PostgreSQL database. No hosted database migration was run in this task. A Preview migration requires separate authorization and a read-only preflight for non-AD WindowsLab jobs or worker registrations; resolve any matches without deleting evidence. Production remains untouched.
+Portal source includes `db/migrations/0009_windowslab_preapproval.sql`, which builds on the AD-only guard in `0008_windowslab_ad_only.sql`. CI and local verification apply these only to disposable PostgreSQL. No hosted migration was run. A Preview migration requires separate authorization and a read-only preflight for old WindowsLab jobs or worker registrations; resolve any matches without deleting evidence. Production remains untouched.
 
 ## AD-only WindowsLab
 
-Before a separately approved test window, confirm the protected Preview target and isolated database, approved Windows management host and test OU, worker package/version, health and broker contact, execution mode, worker registration and capability list, service identity and gMSA health, rollback snapshot, synthetic test identity, and independent approver. Do not display credentials or use real employee data.
+The approval-first workflow is documented in [windowslab-preapproval.md](windowslab-preapproval.md). Dominic must approve the exact synthetic account, protected Preview target, and 30-minute UTC window while the Preview remains in Simulation. The request is immutable and approval creates no job. No WindowsLab job can be submitted through the regular job endpoint or approved through the legacy job queue.
 
-During the separately approved window:
+Before and during any future separately approved window:
 
-1. Keep the portal and worker in Simulation until the coordinated test starts. If WindowsLab is approved, set both to WindowsLab together and allow only `AD_ACCOUNT_CREATE`. Keep ID Flow disabled and unconfigured.
-2. Keep Exchange in Fake mode, the directory group allowlist empty, and the existing service and broker configuration unchanged.
-3. Submit one synthetic new account in the approved test OU. Require approval by a different active Super Admin. Verify exact attributes, disabled state, no group additions, no password in payload or logs, and rejection of an existing-name collision and non-AD work.
-4. Restore the saved settings and worker registration, return both sides to Simulation, and verify health and broker contact. Keep the synthetic account disabled; cleanup needs separate approval.
+1. Keep the Preview and worker in Simulation. Confirm the exact protected Preview/database target, account collision status, approved OU, worker release/health, broker contact, gMSA evidence, staff availability, and rollback snapshot.
+2. After Dominic’s exact approval, stop the worker, keep the WindowsLab registration inactive, and change only the authorized Preview branch to WindowsLab. The current deployment must still match the approved project, branch, commit, and database binding.
+3. Within the approved window, activate the one-use preapproval. This creates one queued AD-only job that expires at the window end. Only after activation may the operator enable the matching worker registration, with `AD_ACCOUNT_CREATE` only, empty groups, account creation disabled, Exchange Fake, and ID Flow/Feenics disabled.
+4. Verify the synthetic account remains disabled, no groups were assigned, and no password was recorded. Stop the worker and restore Preview, worker registration, and local settings to Simulation before the window ends. Verify health and broker contact. Keep the test account; cleanup needs separate approval.
 
 No WindowsLab request or live account operation was performed for this release candidate. Current host and worker state must be checked by an authorized operator before acceptance.
 

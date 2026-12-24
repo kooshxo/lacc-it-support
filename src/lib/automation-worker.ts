@@ -146,7 +146,7 @@ export async function claimNextAutomationJob(
     }
 
     const selected = await client.query<{ id: string }>(
-      "SELECT id FROM automation_jobs WHERE execution_mode = $2 AND status = 'QUEUED' AND available_at <= now() AND job_type = ANY($1::text[]) AND automation_job_requester_authorized(job_type, payload, requester_id, approval_required) AND (job_type <> 'EMPLOYEE_ONBOARDING' OR ((NOT COALESCE((payload->>'createAdAccount')::boolean, true) OR 'AD_ACCOUNT_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createMailbox')::boolean, false) OR 'EXCHANGE_MAILBOX_ENABLE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createCardholder')::boolean, false) OR 'IDFLOW_CARDHOLDER_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'printBadge')::boolean, false) OR 'IDFLOW_BADGE_PRINT' = ANY($1::text[])))) ORDER BY available_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1",
+      "SELECT id FROM automation_jobs WHERE execution_mode = $2 AND status = 'QUEUED' AND available_at <= now() AND (execution_expires_at IS NULL OR execution_expires_at > clock_timestamp()) AND (execution_mode <> 'WindowsLab' OR windowslab_preapproval_id IS NOT NULL) AND job_type = ANY($1::text[]) AND automation_job_requester_authorized(job_type, payload, requester_id, approval_required) AND (job_type <> 'EMPLOYEE_ONBOARDING' OR ((NOT COALESCE((payload->>'createAdAccount')::boolean, true) OR 'AD_ACCOUNT_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createMailbox')::boolean, false) OR 'EXCHANGE_MAILBOX_ENABLE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'createCardholder')::boolean, false) OR 'IDFLOW_CARDHOLDER_CREATE' = ANY($1::text[])) AND (NOT COALESCE((payload->>'printBadge')::boolean, false) OR 'IDFLOW_BADGE_PRINT' = ANY($1::text[])))) ORDER BY available_at, created_at FOR UPDATE SKIP LOCKED LIMIT 1",
       [capabilities, executionMode],
     );
     const jobId = selected.rows[0]?.id;
@@ -245,7 +245,7 @@ export async function renewAutomationJobLease(
   leaseToken: string,
 ): Promise<RenewAutomationJobLeaseResult> {
   const result = await getPool().query<{ lease_expires_at: Date }>(
-    "UPDATE automation_jobs SET lease_expires_at = clock_timestamp() + ($4 * interval '1 second'), updated_at = now() WHERE id = $1 AND status = 'RUNNING' AND lease_worker_id = $2 AND lease_token = $3 AND lease_expires_at > clock_timestamp() AND EXISTS (SELECT 1 FROM automation_workers WHERE worker_id = $2 AND active = true) RETURNING lease_expires_at",
+    "UPDATE automation_jobs SET lease_expires_at = clock_timestamp() + ($4 * interval '1 second'), updated_at = now() WHERE id = $1 AND status = 'RUNNING' AND lease_worker_id = $2 AND lease_token = $3 AND lease_expires_at > clock_timestamp() AND (execution_expires_at IS NULL OR execution_expires_at > clock_timestamp()) AND EXISTS (SELECT 1 FROM automation_workers WHERE worker_id = $2 AND active = true) RETURNING lease_expires_at",
     [jobId, worker.workerId, leaseToken, jobLeaseDurationSeconds],
   );
   const lease = result.rows[0];
