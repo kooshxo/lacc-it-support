@@ -11,7 +11,7 @@ The approval flow is available only when all of these server-side checks match:
 - `AUTOMATION_WINDOWS_LAB_DATABASE_TARGET` matches the verified isolated Preview database binding.
 - Request and decision happen while `AUTOMATION_EXECUTION_MODE=Simulation`; activation happens only while it is `WindowsLab`.
 
-Set that nonsecret database target identifier only in the intended Preview branch environment after the Preview owner verifies its mapping. It is a label, not a database credential. This implementation did not change Vercel variables, deploy code, apply the migration to a hosted database, or create an approval request. A missing or changed binding keeps the workflow unavailable.
+The nonsecret database target label is configured only in the protected Preview `feature/automation-integration` branch and maps to `lacc-unified-preview` / `feature-automation-integration` / `neondb`. It is not a database credential. The branch-scoped `APP_DATABASE_URL` metadata identifies the same isolated Preview branch; its secret value remains private. Migration `0009_windowslab_preapproval.sql` is applied on that branch. Preview remains in Simulation, and no preapproval or WindowsLab job has been created. A missing or changed binding keeps the workflow unavailable.
 
 The stored target also includes the current Vercel commit SHA. Any new commit invalidates the prior approval. A mode-only Preview redeployment from the same commit retains the target identity.
 
